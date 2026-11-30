@@ -39890,6 +39890,7 @@ function renderFbSheetHubTab() {
   const isLanToaMode = false;
   const linkedBoard = linkedCrit ? (state.lanToaBoards || {})[String(linkedCrit.id)] : null;
   const isLinkedExpired = linkedCrit ? _isLanToaBoardExpired({ criterionId: linkedCrit.id, deadline: linkedCrit.deadline, deadlineTime: linkedCrit.deadline_time }) : false;
+  const isUnitFbLocked = isUnit && (!linkedCrit || Boolean(linkedBoard && linkedBoard.finalized) || isLinkedExpired);
   const isBoardExpiredOrFinalized = false;
 
   let sheetData = state.fbSheetData;
@@ -40109,24 +40110,33 @@ function renderFbSheetHubTab() {
                     <span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:4px 10px; border-radius:20px; font-size:12px; font-weight:700;">✅ Hợp lệ: ${myValid}</span>
                     <span style="background:#fee2e2; color:#b91c1c; border:1px solid #fecaca; padding:4px 10px; border-radius:20px; font-size:12px; font-weight:700;">❌ Không hợp lệ: ${myInvalid}</span>
                     <span style="background:#fef3c7; color:#92400e; border:1px solid #fde68a; padding:4px 10px; border-radius:20px; font-size:12px; font-weight:800;">🏆 Điểm: ${escapeHtml(String(myScoreVal))}</span>
-                    ${emptySlotsCount > 0 ? `
+                    ${!isUnitFbLocked && emptySlotsCount > 0 ? `
                       <button type="button" onclick="var b=document.getElementById('unit-bulk-paste-box'); b.style.display=(b.style.display==='none'?'block':'none');" style="background:#059669; color:#fff; border:none; padding:5px 11px; border-radius:7px; font-size:12px; font-weight:700; cursor:pointer;">⚡ Dán nhanh nhiều link (${emptySlotsCount} ô trống)</button>
                     ` : ''}
                   </div>
                 </div>
 
-                <!-- Khung dán nhanh nhiều link (ẩn gọn mặc định, bấm nút mới mở) -->
-                <div id="unit-bulk-paste-box" style="display:none; margin-top:12px; padding-top:12px; border-top:1px dashed #cbd5e1;">
-                  <label style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">
-                    Dán tối đa ${emptySlotsCount} đường link Facebook vào các ô trống còn lại (mỗi dòng 1 link):
-                  </label>
-                  <textarea id="fb-sheet-unit-links-input" rows="3" placeholder="Dán mỗi dòng 1 link Facebook..." style="width:100%; box-sizing:border-box; padding:8px 10px; font-size:12.5px; font-family:monospace; border:1.5px solid #cbd5e1; border-radius:7px; margin-bottom:8px; resize:vertical;"></textarea>
-                  <div style="display:flex; justify-content:flex-end;">
-                    <button type="button" onclick="submitFbSheetLinks('${escapeHtml(mySheetUnit.unitName)}', 'fb-sheet-unit-links-input')" ${state.fbSheetLoading ? 'disabled' : ''} style="background:linear-gradient(135deg, #059669, #0d9488); color:#fff; border:none; padding:7px 16px; border-radius:7px; font-size:13px; font-weight:800; cursor:pointer;">
-                      ${state.fbSheetLoading ? '⏳ Đang gửi &amp; kiểm tra...' : '🚀 Điền Vào Ô Trống &amp; Kiểm Tra Ngay'}
-                    </button>
+                ${isUnitFbLocked ? `
+                  <div style="margin-top:10px; padding:10px 14px; border-radius:8px; background:#fef2f2; border:1.5px solid #fca5a5; color:#b91c1c; font-size:13px; font-weight:700; display:flex; align-items:center; gap:8px;">
+                    <span style="font-size:18px;">🔒</span>
+                    <span>${!linkedCrit
+                      ? 'Hiện tại chưa có đợt Phát động Lệnh lan tỏa nào đang mở. Chức năng nhập link tạm khóa cho đến khi Ban Thường vụ phát động đợt mới!'
+                      : `Đợt Phát động Lệnh lan tỏa (${escapeHtml(linkedCrit.col_label || '')}) đã hết hạn hoặc đã chốt điểm. Chức năng nhập/sửa link đã khóa!`}</span>
                   </div>
-                </div>
+                ` : `
+                  <!-- Khung dán nhanh nhiều link (ẩn gọn mặc định, bấm nút mới mở) -->
+                  <div id="unit-bulk-paste-box" style="display:none; margin-top:12px; padding-top:12px; border-top:1px dashed #cbd5e1;">
+                    <label style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">
+                      Dán tối đa ${emptySlotsCount} đường link Facebook vào các ô trống còn lại (mỗi dòng 1 link):
+                    </label>
+                    <textarea id="fb-sheet-unit-links-input" rows="3" placeholder="Dán mỗi dòng 1 link Facebook..." style="width:100%; box-sizing:border-box; padding:8px 10px; font-size:12.5px; font-family:monospace; border:1.5px solid #cbd5e1; border-radius:7px; margin-bottom:8px; resize:vertical;"></textarea>
+                    <div style="display:flex; justify-content:flex-end;">
+                      <button type="button" onclick="submitFbSheetLinks('${escapeHtml(mySheetUnit.unitName)}', 'fb-sheet-unit-links-input')" ${state.fbSheetLoading ? 'disabled' : ''} style="background:linear-gradient(135deg, #059669, #0d9488); color:#fff; border:none; padding:7px 16px; border-radius:7px; font-size:13px; font-weight:800; cursor:pointer;">
+                        ${state.fbSheetLoading ? '⏳ Đang gửi &amp; kiểm tra...' : '🚀 Điền Vào Ô Trống &amp; Kiểm Tra Ngay'}
+                      </button>
+                    </div>
+                  </div>
+                `}
               </div>
 
               <!-- Bảng từng ô số 1..N giống hệt cấu trúc Google Sheet -->
@@ -40160,15 +40170,21 @@ function renderFbSheetHubTab() {
                               <span style="display:inline-block; padding:4px 10px; border-radius:8px; font-size:12px; font-weight:700; background:${lk.isValid ? '#dcfce7' : '#fee2e2'}; color:${lk.isValid ? '#15803d' : '#b91c1c'};">${escapeHtml(lk.resultText || 'Chưa kiểm tra')}</span>
                             </td>
                             <td style="text-align:center; white-space:nowrap; padding:6px;">
-                              <button type="button" onclick="editFbSheetLink(${lk.rowIdx}, '${escapeHtml(lk.url)}')" style="border:1px solid #cbd5e1; background:#fff; border-radius:6px; padding:4px 7px; font-size:11.5px; font-weight:700; cursor:pointer; margin-right:3px;" title="Sửa/thay link khác">✏️</button>
-                              <button type="button" onclick="deleteFbSheetLink(${lk.rowIdx})" style="border:1px solid #fecaca; background:#fff1f2; color:#dc2626; border-radius:6px; padding:4px 7px; font-size:11.5px; font-weight:700; cursor:pointer;" title="Xóa link này">🗑️</button>
+                              ${isUnitFbLocked ? '<span style="color:#94a3b8; font-size:11.5px;">🔒 Đã khóa</span>' : `
+                                <button type="button" onclick="editFbSheetLink(${lk.rowIdx}, '${escapeHtml(lk.url)}')" style="border:1px solid #cbd5e1; background:#fff; border-radius:6px; padding:4px 7px; font-size:11.5px; font-weight:700; cursor:pointer; margin-right:3px;" title="Sửa/thay link khác">✏️</button>
+                                <button type="button" onclick="deleteFbSheetLink(${lk.rowIdx})" style="border:1px solid #fecaca; background:#fff1f2; color:#dc2626; border-radius:6px; padding:4px 7px; font-size:11.5px; font-weight:700; cursor:pointer;" title="Xóa link này">🗑️</button>
+                              `}
                             </td>
                           ` : `
                             <td colspan="4" style="border-right:1px solid #e2e8f0; padding:5px 10px;">
-                              <div style="display:flex; gap:6px; align-items:center;">
-                                <input type="text" id="unit-slot-input-${lk.rowIdx}" placeholder="Dán link Facebook vào ô số ${escapeHtml(lk.slotNo || (idx + 1))}..." style="flex:1; padding:5px 9px; font-size:12.5px; border:1px solid #cbd5e1; border-radius:5px; background:#fff;" />
-                                <button type="button" onclick="var v=document.getElementById('unit-slot-input-${lk.rowIdx}').value.trim(); if(v){ _postFbSheetAction({action:'submit_links', rowIdx:${lk.rowIdx}, url:v}, '⏳ Đang gửi & kiểm tra ô số ${escapeHtml(lk.slotNo || (idx + 1))}...'); }" style="background:#059669; color:#fff; border:none; border-radius:5px; padding:5px 12px; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap;">Gửi</button>
-                              </div>
+                              ${isUnitFbLocked ? `
+                                <div style="color:#b91c1c; font-size:12px; font-style:italic; font-weight:600; padding:3px 2px;">🔒 Đang khóa nhập link (chờ Ban Thường vụ phát động đợt Lệnh lan tỏa)</div>
+                              ` : `
+                                <div style="display:flex; gap:6px; align-items:center;">
+                                  <input type="text" id="unit-slot-input-${lk.rowIdx}" placeholder="Dán link Facebook vào ô số ${escapeHtml(lk.slotNo || (idx + 1))}..." style="flex:1; padding:5px 9px; font-size:12.5px; border:1px solid #cbd5e1; border-radius:5px; background:#fff;" />
+                                  <button type="button" onclick="var v=document.getElementById('unit-slot-input-${lk.rowIdx}').value.trim(); if(v){ _postFbSheetAction({action:'submit_links', rowIdx:${lk.rowIdx}, url:v}, '⏳ Đang gửi & kiểm tra ô số ${escapeHtml(lk.slotNo || (idx + 1))}...'); }" style="background:#059669; color:#fff; border:none; border-radius:5px; padding:5px 12px; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap;">Gửi</button>
+                                </div>
+                              `}
                             </td>
                             <td style="text-align:center; color:#94a3b8;">—</td>
                           `}
@@ -40329,7 +40345,7 @@ function renderFbSheetHubTab() {
                               ));
                           const rowSpan = Math.max(1, displayRows.length);
                           const origIdx = units.indexOf(u);
-                          const canInlineEditUnit = isAdmin || (mySheetUnit && mySheetUnit.unitName === u.unitName);
+                          const canInlineEditUnit = isAdmin || (!isUnitFbLocked && mySheetUnit && mySheetUnit.unitName === u.unitName);
 
                           return displayRows.map((lk, lIdx) => {
                             const hasUrl = Boolean(lk.url && lk.url.trim());

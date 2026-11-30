@@ -303,3 +303,6 @@
          - **30. Sửa lỗi `finalizeLanToaBoard` ghi `0đ` vào `db.scores` khi chốt bảng liên kết Google Sheet & thêm nút Nạp lại điểm từ Excel (30/11/2026)**:
            - **Nguyên nhân:** `finalizeLanToaBoard` đồng bộ link từ Google Sheet vào biến `board` cục bộ, nhưng bên trong `mutateCloudDB` lại đọc lại `db.lan_toa_boards[boardId]` (vốn đang rỗng 0 link), dẫn đến 2 file Excel có đủ điểm nhưng `db.scores` bị ghi `0đ`.
            - **Khắc phục:** Đồng bộ thẳng `latestSheetJson` (cả `units` và `scoreBoard` Cột K) vào `b` bên trong `mutateCloudDB` trước khi tính và ghi `db.scores`. Đồng thời bổ sung nút `📥 Nạp điểm từ Excel` (`importLanToaScoresFromExcelFile`) ngay cạnh trạng thái đã chốt để nạp lại ngay điểm Cột 11 từ file Excel đã lưu trên Drive.
+         - **31. Khóa nhập/sửa link đối với tài khoản Cơ sở Đoàn khi chưa có đợt Phát động Lệnh lan tỏa hoặc đã hết hạn/chốt điểm (30/11/2026)**:
+           - Trong `renderFbSheetHubTab`, tính `isUnitFbLocked = isUnit && (!linkedCrit || (linkedBoard && linkedBoard.finalized) || isLinkedExpired)`.
+           - Khi `isUnitFbLocked === true`, ẩn nút `⚡ Dán nhanh nhiều link`, ẩn các ô `<input>` / nút `Gửi` / `✏️` / `🗑️`, đồng thời hiển thị thông báo khóa rõ ràng cho tài khoản cơ sở Đoàn đến khi Ban Thường vụ phát động đợt Lệnh lan tỏa mới.
