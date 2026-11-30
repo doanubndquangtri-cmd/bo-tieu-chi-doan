@@ -40032,6 +40032,12 @@ function renderFbSheetHubTab() {
                   ? `⏰ ${escapeHtml(linkedCrit.col_label || '')}: Đã hết hạn (${escapeHtml(linkedCrit.deadline_time || '17:00')} ${escapeHtml(linkedCrit.deadline || '')})`
                   : `🟢 Đang áp dụng cho ${escapeHtml(linkedCrit.col_label || '')} • Hạn ${escapeHtml(linkedCrit.deadline_time || '17:00')} ngày ${escapeHtml(linkedCrit.deadline || '')}`)}
             </span>
+            ${isAdmin && linkedBoard && linkedBoard.finalized ? `
+              <input type="file" id="reimport-lt-excel-input" accept=".xlsx,.xls" style="display:none;" onchange="importLanToaScoresFromExcelFile(${linkedCrit.id}, this.files[0]); this.value='';" />
+              <button type="button" onclick="document.getElementById('reimport-lt-excel-input').click()" style="background:#eff6ff; border:1px solid #93c5fd; color:#1d4ed8; font-weight:700; font-size:11.5px; padding:3px 9px; border-radius:10px; cursor:pointer;" title="Chọn file Excel Thu gọn 40 ĐV để nạp lại điểm vào ${escapeHtml(linkedCrit.col_label || '')}">
+                📥 Nạp điểm từ Excel
+              </button>
+            ` : ''}
           ` : `
             <span style="font-size:12px; font-weight:700; padding:3px 10px; border-radius:12px; background:#f1f5f9; color:#475569; border:1px solid #cbd5e1;">
               ⚪ Chưa gắn vào cột tiêu chí nào
@@ -41001,16 +41007,29 @@ window.finalizeLanToaBoard = async function (boardId, isAuto) {
     });
 
     // 2. Nhập điểm vào db.scores cho 40 đơn vị + gắn 2 tệp vào tiêu chí + lưu lịch sử + đánh dấu finalized
+    const gsScoreBoardFinal = (latestSheetJson && Array.isArray(latestSheetJson.scoreBoard)) ? latestSheetJson.scoreBoard : [];
     await mutateCloudDB(db => {
       const b = db.lan_toa_boards && db.lan_toa_boards[String(boardId)];
       if (!b) return;
+      if (latestSheetJson && Array.isArray(latestSheetJson.units)) {
+        _syncGoogleSheetDataIntoLanToaBoard(b, latestSheetJson);
+      } else if (Array.isArray(board.units) && board.units.length > 0) {
+        b.units = board.units;
+      }
+      _sanitizeLanToaBoardUnits(b, db.units || state.units || []);
       _recalcLanToaBoardDuplicatesAndScores(b);
       db.scores = Array.isArray(db.scores) ? db.scores : [];
 
       (b.units || []).forEach(u => {
         const slots = u.slots || [];
         const vCnt = slots.filter(s => s.isValid).length;
-        const unitScore = Math.min(maxS, Number(((vCnt / Math.max(1, u.maxSlots || slots.length)) * maxS).toFixed(2)));
+        let unitScore = Math.min(maxS, Number(((vCnt / Math.max(1, u.maxSlots || slots.length)) * maxS).toFixed(2)));
+        if (gsScoreBoardFinal.length > 0 && typeof _matchSheetUnitToUser === 'function') {
+          const sbMatch = _matchSheetUnitToUser(gsScoreBoardFinal, u.unitName);
+          if (sbMatch && sbMatch.score !== '' && sbMatch.score !== undefined && !isNaN(Number(sbMatch.score))) {
+            unitScore = Number(Number(sbMatch.score).toFixed(2));
+          }
+        }
 
         let scObj = db.scores.find(s => Number(s.unit_id) === Number(u.unitId) && Number(s.criterion_id) === Number(b.criterionId));
         if (!scObj) {
@@ -42786,5 +42805,65 @@ window.autoExtractDocumentMetadata = async function (file, mode) {
   } catch (err) {
     console.warn('autoExtractDocumentMetadata error:', err);
     setStatus('<div style="font-size:12px; color:#b45309; background:#fefce8; border:1px solid #fde047; padding:6px 10px; border-radius:6px;">⚠️ Không thể tự bóc tách tệp này, anh vui lòng kiểm tra lại.</div>');
+  }
+};
+
+window.importLanToaScoresFromExcelFile = async function (critId, file) {
+  if (!critId || !file) return;
+  if (typeof XLSX === 'undefined' && window.ensureXlsxLoaded) {
+    await window.ensureXlsxLoaded().catch(() => {});
+  }
+  if (typeof XLSX === 'undefined') {
+    alert('Thư viện đọc Excel đang tải, vui lòng thử lại sau giây lát!');
+    return;
+  }
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
+    const sheetName = wb.SheetNames[0];
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
+    const parsedMap = [];
+    rows.forEach(r => {
+      if (!Array.isArray(r) || r.length < 3) return;
+      const rowTxt = r.map(c => String(c || '').trim());
+      // Tìm cột tên đơn vị & cột điểm cuối cùng
+      const uName = rowTxt.find(c => /đoàn|chi đoàn/i.test(c) && c.length > 6);
+      const lastVal = rowTxt[rowTxt.length - 1];
+      const scNum = Number(lastVal);
+      if (uName && lastVal !== '' && !isNaN(scNum)) {
+        parsedMap.push({ unitName: uName, score: scNum });
+      }
+    });
+    if (parsedMap.length === 0) {
+      alert('Không tìm thấy cột điểm 40 đơn vị hợp lệ trong file Excel này!');
+      return;
+    }
+
+    let updatedCount = 0;
+    await mutateCloudDB(db => {
+      db.scores = Array.isArray(db.scores) ? db.scores : [];
+      const activeUnits = (db.units || []).filter(u => u && u.role !== 'admin' && Number(u.id) !== 0);
+      activeUnits.forEach(u => {
+        const matched = (typeof _matchSheetUnitToUser === 'function')
+          ? _matchSheetUnitToUser(parsedMap, u.unit_name)
+          : parsedMap.find(p => p.unitName.toLowerCase() === String(u.unit_name || '').toLowerCase());
+        if (!matched) return;
+        let scObj = db.scores.find(s => Number(s.unit_id) === Number(u.id) && Number(s.criterion_id) === Number(critId));
+        if (!scObj) {
+          scObj = { unit_id: Number(u.id), criterion_id: Number(critId), score: matched.score, note: 'Nạp từ file Excel Lệnh Lan Tỏa', updated_at: nowISO() };
+          db.scores.push(scObj);
+        } else {
+          scObj.score = matched.score;
+          scObj.note = 'Nạp từ file Excel Lệnh Lan Tỏa';
+          scObj.updated_at = nowISO();
+        }
+        updatedCount++;
+      });
+    }, `Import Lan Toa scores from Excel for criterion #${critId}`);
+
+    if (typeof showToast === 'function') showToast(`✅ Đã nạp thành công điểm cho ${updatedCount} đơn vị vào cột!`, 'success');
+    renderApp();
+  } catch (err) {
+    alert('Lỗi đọc file Excel: ' + (err.message || err));
   }
 };
