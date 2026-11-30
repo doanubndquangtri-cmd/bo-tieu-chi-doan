@@ -42602,15 +42602,15 @@ async function _extractTextOrImageFromDocFile(file) {
         if (curLine.length) lines.push(curLine.join(' '));
         extractedText = lines.join('\n').replace(/[ \t]+/g, ' ').trim();
 
-        // Nếu là PDF scan (ít chữ text), chụp trang 1 thành ảnh nét gửi Gemini Vision
+        // Nếu là PDF scan (ít chữ text), chụp trang 1 thành ảnh nhẹ & rõ nét (~120KB) gửi Gemini Vision siêu nhanh
         if (extractedText.replace(/\s+/g, '').length < 80) {
-          const viewport = page1.getViewport({ scale: 1.8 });
+          const viewport = page1.getViewport({ scale: 1.35 });
           const canvas = document.createElement('canvas');
           canvas.width = viewport.width;
           canvas.height = viewport.height;
           const ctx = canvas.getContext('2d');
           await page1.render({ canvasContext: ctx, viewport: viewport }).promise;
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
           imageBase64 = dataUrl.split(',')[1] || '';
           imageMime = 'image/jpeg';
         }
@@ -42657,14 +42657,17 @@ Trả về JSON duy nhất với các trường:
     parts.push({ inlineData: { mimeType: imageMime || 'image/jpeg', data: imageBase64 } });
   }
 
-  const models = ['gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-2.5-flash'];
+  const models = ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-3.5-flash', 'gemini-2.5-flash'];
   let lastErr = '';
   for (const apiKey of keysToTry) {
     for (const m of models) {
+      const controller = new AbortController();
+      const tId = setTimeout(() => controller.abort(), 7000);
       try {
         const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
           body: JSON.stringify({
             contents: [{ parts }],
             generationConfig: {
@@ -42673,6 +42676,7 @@ Trả về JSON duy nhất với các trường:
             }
           })
         });
+        clearTimeout(tId);
         if (!resp.ok) {
           lastErr = `HTTP ${resp.status} (${m})`;
           continue;
@@ -42685,7 +42689,8 @@ Trả về JSON duy nhất với các trường:
         const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleanedJson);
         if (parsed && typeof parsed === 'object') return parsed;
       } catch (e) {
-        lastErr = e.message || String(e);
+        clearTimeout(tId);
+        lastErr = e.name === 'AbortError' ? `Quá 7s (${m})` : (e.message || String(e));
       }
     }
   }
