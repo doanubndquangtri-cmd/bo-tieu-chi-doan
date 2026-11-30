@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <!-- Tối ưu tốc độ mở trang cực hạn (0ms): Preload tài nguyên trọng yếu -->
-  <link rel="preload" href="./app.js?v=20261119_chat_1796001010502" as="script" />
-  <link rel="preload" href="./styles.css?v=20261119_chat_1796001010502" as="style" />
+  <link rel="preload" href="./app.js?v=20261119_chat_1796001622074" as="script" />
+  <link rel="preload" href="./styles.css?v=20261119_chat_1796001622074" as="style" />
   <title>Bộ tiêu chí các tổ chức cơ sở Đoàn trực thuộc Đoàn UBND tỉnh - Hệ thống Quản lý & Tổng hợp Bộ Tiêu chí</title>
   
   <!-- PWA & Mobile Web App Meta Tags -->
@@ -48968,7 +48968,7 @@ Trả về JSON duy nhất với các trường:
     parts.push({ inlineData: { mimeType: imageMime || 'image/jpeg', data: imageBase64 } });
   }
 
-  const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+  const models = ['gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-2.5-flash'];
   let lastErr = '';
   for (const apiKey of keysToTry) {
     for (const m of models) {
@@ -49098,7 +49098,7 @@ window.autoExtractDocumentMetadata = async function (file, mode) {
 </script>
   <script>
     // 0. Tự động kiểm tra bản cập nhật và dọn sạch cache cũ trên điện thoại / App PWA
-    const CURRENT_BUILD_TS = 1796001010502;
+    const CURRENT_BUILD_TS = 1796001622074;
     (async function autoUpdatePWA() {
       try {
         const lastTs = Number(localStorage.getItem('doan2026_pwa_ts')) || 0;

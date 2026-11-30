@@ -42657,7 +42657,7 @@ Trả về JSON duy nhất với các trường:
     parts.push({ inlineData: { mimeType: imageMime || 'image/jpeg', data: imageBase64 } });
   }
 
-  const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+  const models = ['gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-2.5-flash'];
   let lastErr = '';
   for (const apiKey of keysToTry) {
     for (const m of models) {
