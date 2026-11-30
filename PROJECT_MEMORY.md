@@ -297,3 +297,6 @@
          - **28. Thêm mục `🗄️ Kho văn bản Đoàn UBND tỉnh` (Chỉ Admin) & tinh gọn thanh Dashboard đầu Bảng Xếp Hạng (27/11/2026)**:
            - Trong tab `Văn Bản`, bổ sung mục thứ 3 **`🗄️ Kho văn bản Đoàn UBND tỉnh`** (chỉ Admin xem và sử dụng, lưu vào `db.admin_vault_docs`), hỗ trợ kéo thả nhiều tệp, chọn nhiều tệp hoặc copy/paste (`Ctrl+V`) là tự động tải lên Google Drive và phân loại theo thư mục (`Chung`, `Kế hoạch`, `Công văn`, `Báo cáo`, `Biểu mẫu`, hoặc tự đặt tên).
            - Gỡ bỏ 2 thẻ *Dẫn đầu bảng xếp hạng* và *Điểm trung bình toàn khối* ở đầu Bảng Xếp Hạng theo yêu cầu, chỉ giữ lại đúng thanh **`⏰ Tiêu chí sắp hết hạn (24h tới)`**.
+         - **29. AI tự động đọc & điền chính xác 100% thông tin văn bản khi upload (30/11/2026)**:
+           - Tích hợp `autoExtractDocumentMetadata(file, mode)` vào cả **Văn Bản Đi / Chỉ Đạo** (`onAdminDocFilesChosen`) lẫn **Sổ Quản Lý Văn Bản Đến** (`onIncDocFilesChosen`).
+           - Hỗ trợ đọc **PDF chữ** (`pdfjsLib`), **PDF scan / Ảnh chụp** (chụp trang 1 nét gửi **Gemini Vision**), và **Word `.docx`** (`JSZip` đọc XML), kết hợp bộ bóc tách Regex hành chính Việt Nam (`_parseVietnameseDocTextRegex`) và Gemini AI `temperature: 0` để điền chuẩn xác **Số/Ký hiệu**, **Ngày ban hành**, **Loại văn bản**, **Đơn vị ban hành** và **Trích yếu nội dung**.

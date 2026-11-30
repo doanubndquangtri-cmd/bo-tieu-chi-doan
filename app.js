@@ -16544,6 +16544,7 @@ window._adminDocChosenFiles = [];
 
 window.onAdminDocFilesChosen = function (fileList) {
   if (!fileList || fileList.length === 0) return;
+  const firstNewFile = fileList[0];
   for (let i = 0; i < fileList.length; i++) {
     const f = fileList[i];
     if (!window._adminDocChosenFiles.some(existing => existing.name === f.name && existing.size === f.size)) {
@@ -16553,6 +16554,9 @@ window.onAdminDocFilesChosen = function (fileList) {
   if (typeof window.renderAdminDocChosenFiles === 'function') window.renderAdminDocChosenFiles();
   const inp = document.getElementById('admin-doc-file-input');
   if (inp) inp.value = '';
+  if (firstNewFile && typeof window.autoExtractDocumentMetadata === 'function') {
+    window.autoExtractDocumentMetadata(firstNewFile, 'outbound');
+  }
 };
 
 window.removeAdminDocChosenFile = function (index) {
@@ -16627,11 +16631,17 @@ window._incDocDraft = window._incDocDraft || {};
 
 window.onIncDocFilesChosen = function (fileList) {
   if (!fileList || fileList.length === 0) return;
+  const firstNewFile = fileList[0];
   window._incDocChosenFiles = window._incDocChosenFiles || [];
   for (let i = 0; i < fileList.length; i++) {
     window._incDocChosenFiles.push(fileList[i]);
   }
   if (typeof window.renderIncDocChosenFiles === 'function') window.renderIncDocChosenFiles();
+  const inp = document.getElementById('inc-doc-file-input');
+  if (inp) inp.value = '';
+  if (firstNewFile && typeof window.autoExtractDocumentMetadata === 'function') {
+    window.autoExtractDocumentMetadata(firstNewFile, 'incoming');
+  }
 };
 
 window.removeIncDocChosenFile = function (index) {
@@ -16883,6 +16893,7 @@ function renderAdminDocsTab() {
               <span style="font-size:11.5px; color:#64748b;">(Hỗ trợ PDF, Word, Excel, Ảnh scan... Có thể đính kèm nhiều tệp)</span>
             </div>
             <div id="inc-doc-chosen-files-container"></div>
+            <div id="inc-doc-ai-extract-status" style="margin-top:6px;"></div>
           </div>
 
           <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; border-top:1px dashed #e2e8f0; padding-top:10px;">
@@ -17096,6 +17107,7 @@ function renderAdminDocsTab() {
               <span style="font-size:11.5px; color:#64748b;">(Hỗ trợ PDF, Word, Excel, Ảnh... Bấm <b>[+]</b> để thêm nhiều tệp / phụ lục cho văn bản)</span>
             </div>
             <div id="admin-doc-chosen-files-container"></div>
+            <div id="admin-doc-ai-extract-status" style="margin-top:6px;"></div>
           </div>
 
           <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; border-top:1px dashed #e2e8f0; padding-top:10px;">
@@ -42475,4 +42487,271 @@ window.deleteAdminVaultDoc = async function (docId) {
   }, `Delete vault doc ${docId}`);
   if (typeof showToast === 'function') showToast('🗑️ Đã xóa khỏi Kho văn bản!', 'info');
   renderApp();
+};
+
+/* ==========================================================================
+   AI TỰ ĐỘNG ĐỌC & ĐIỀN CHÍNH XÁC THÔNG TIN VĂN BẢN KHI UPLOAD (PDF, WORD, ẢNH)
+   ========================================================================== */
+function _parseVietnameseDocTextRegex(rawText) {
+  const text = String(rawText || '').replace(/\r/g, '\n');
+  const out = { docNumber: '', docDate: '', docType: '', issuingUnit: '', title: '' };
+
+  // 1. Số / Ký hiệu văn bản (VD: Số: 112-CV/ĐTN, Số: 02/KH-ĐTN)
+  const numMatch = text.match(/Số\s*[:.]?\s*([0-9]{1,4}\s*[-/]\s*[A-ZĐÂĂÊÔƠƯa-zđâăêôơư0-9./-]+(?:\s*[-/]\s*[A-ZĐÂĂÊÔƠƯa-zđâăêôơư0-9.-]+)?)/i);
+  if (numMatch && numMatch[1]) {
+    out.docNumber = numMatch[1].replace(/\s+/g, '');
+  }
+
+  // 2. Ngày tháng năm ban hành (VD: ngày 26 tháng 11 năm 2026)
+  const dateMatch = text.match(/ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(20\d{2})/i);
+  if (dateMatch) {
+    const d = String(dateMatch[1]).padStart(2, '0');
+    const m = String(dateMatch[2]).padStart(2, '0');
+    const y = dateMatch[3];
+    out.docDate = `${y}-${m}-${d}`;
+  }
+
+  // 3. Loại văn bản
+  const upper = text.toUpperCase();
+  if (/V\/V\b|VỀ VIỆC\b/.test(upper) && !/\b(KẾ HOẠCH|HƯỚNG DẪN|QUYẾT ĐỊNH|THÔNG BÁO|BÁO CÁO)\b/.test(upper.slice(0, 600))) {
+    out.docType = 'Công văn';
+  } else if (/\bKẾ HOẠCH\b/.test(upper)) out.docType = 'Kế hoạch';
+  else if (/\bHƯỚNG DẪN\b/.test(upper)) out.docType = 'Hướng dẫn';
+  else if (/\bTHÔNG BÁO\b/.test(upper)) out.docType = 'Thông báo';
+  else if (/\bQUYẾT ĐỊNH\b/.test(upper)) out.docType = 'Quyết định';
+  else if (/\bBÁO CÁO\b/.test(upper)) out.docType = 'Báo cáo';
+  else if (/\bCHỈ THỊ\b/.test(upper)) out.docType = 'Chỉ thị';
+  else if (/\bKẾT LUẬN\b/.test(upper)) out.docType = 'Kết luận';
+  else if (/\bNGHỊ QUYẾT\b/.test(upper)) out.docType = 'Nghị quyết';
+  else if (/\bGIẤY MỜI\b/.test(upper)) out.docType = 'Giấy mời';
+  else if (/\bCHƯƠNG TRÌNH\b/.test(upper)) out.docType = 'Chương trình';
+  else if (/\bBIÊN BẢN\b/.test(upper)) out.docType = 'Biên bản';
+  else if (/V\/V\b|VỀ VIỆC\b/.test(upper)) out.docType = 'Công văn';
+
+  // 4. Trích yếu (V/v ... hoặc ngay sau tên loại văn bản)
+  const vvMatch = text.match(/(?:V\/v|Về việc)\s+([^\n]{10,280}(?:\n[^\n]{4,180})?)/i);
+  if (vvMatch && vvMatch[1]) {
+    out.title = vvMatch[1].replace(/\n+/g, ' ').replace(/\s+/g, ' ').replace(/\s*Kính gửi.*$/i, '').trim();
+  }
+
+  return out;
+}
+
+async function _extractTextOrImageFromDocFile(file) {
+  const nameLow = (file.name || '').toLowerCase();
+  let extractedText = '';
+  let imageBase64 = '';
+  let imageMime = 'image/jpeg';
+
+  if (/\.(png|jpe?g|webp|bmp)$/i.test(nameLow)) {
+    const dataUrl = await readFileAsDataURL(file);
+    const parts = String(dataUrl).split(',');
+    imageBase64 = parts[1] || '';
+    const m = String(dataUrl).match(/^data:([^;]+);/);
+    if (m) imageMime = m[1];
+    return { extractedText, imageBase64, imageMime };
+  }
+
+  if (/\.docx$/i.test(nameLow)) {
+    if (typeof JSZip === 'undefined' && typeof ensureDocxLibsLoaded === 'function') {
+      await ensureDocxLibsLoaded().catch(() => {});
+    }
+    if (typeof JSZip !== 'undefined') {
+      const buf = await file.arrayBuffer();
+      const zip = await JSZip.loadAsync(buf);
+      const docXmlFile = zip.file('word/document.xml');
+      if (docXmlFile) {
+        const xmlStr = await docXmlFile.async('string');
+        const parser = new DOMParser();
+        const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+        const paragraphs = Array.from(xmlDoc.getElementsByTagName('w:p'));
+        extractedText = paragraphs.map(p => {
+          const texts = Array.from(p.getElementsByTagName('w:t')).map(t => t.textContent || '');
+          return texts.join('');
+        }).filter(Boolean).join('\n').slice(0, 4500);
+      }
+    }
+    return { extractedText, imageBase64, imageMime };
+  }
+
+  if (/\.pdf$/i.test(nameLow)) {
+    if (typeof pdfjsLib === 'undefined' && typeof ensurePdfJsLoaded === 'function') {
+      await ensurePdfJsLoaded().catch(() => {});
+    }
+    if (typeof pdfjsLib !== 'undefined') {
+      const buf = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+      const page1 = await pdf.getPage(1);
+      const textContent = await page1.getTextContent();
+      const lines = [];
+      let lastY = null;
+      let curLine = [];
+      (textContent.items || []).forEach(it => {
+        const y = it.transform ? Math.round(it.transform[5]) : 0;
+        if (lastY !== null && Math.abs(y - lastY) > 5) {
+          if (curLine.length) lines.push(curLine.join(' '));
+          curLine = [];
+        }
+        curLine.push(it.str || '');
+        lastY = y;
+      });
+      if (curLine.length) lines.push(curLine.join(' '));
+      extractedText = lines.join('\n').replace(/[ \t]+/g, ' ').trim();
+
+      // Nếu là PDF scan (ít chữ text), chụp trang 1 thành ảnh nét gửi Gemini Vision
+      if (extractedText.replace(/\s+/g, '').length < 80) {
+        const viewport = page1.getViewport({ scale: 1.8 });
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+        await page1.render({ canvasContext: ctx, viewport: viewport }).promise;
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+        imageBase64 = dataUrl.split(',')[1] || '';
+        imageMime = 'image/jpeg';
+      }
+    }
+  }
+
+  return { extractedText, imageBase64, imageMime };
+}
+
+async function _callGeminiExtractDocMetadata(extractedText, imageBase64, imageMime) {
+  let apiKey = (window.getEffectiveGeminiApiKey ? window.getEffectiveGeminiApiKey() : (typeof DEFAULT_GEMINI_API_KEY !== 'undefined' ? DEFAULT_GEMINI_API_KEY : '')).trim();
+  if (!apiKey || apiKey.includes('API_KEY')) return null;
+
+  const allowedTypes = typeof INCOMING_DOC_TYPES !== 'undefined'
+    ? INCOMING_DOC_TYPES
+    : ['Hướng dẫn', 'Kế hoạch', 'Báo cáo', 'Thông báo', 'Quyết định', 'Công văn', 'Tài liệu khác'];
+
+  const instruction = `Bạn là trợ lý văn thư hành chính Việt Nam. Hãy đọc CHÍNH XÁC TỪNG CHỮ của văn bản được cung cấp và trích xuất đúng nguyên văn (tuyệt đối KHÔNG tự bịa, KHÔNG suy đoán nếu không có trong văn bản).
+Trả về JSON duy nhất với các trường:
+- "docNumber": Số/ký hiệu văn bản đúng nguyên văn sau chữ "Số:" (VD: "112-CV/ĐTN" hoặc "05/KH-ĐTN"). Nếu không có ghi "".
+- "docDate": Ngày ban hành định dạng "YYYY-MM-DD" lấy từ dòng "..., ngày ... tháng ... năm ...". Nếu không có ghi "".
+- "docType": Chọn chính xác 1 giá trị phù hợp nhất trong danh sách: ${JSON.stringify(allowedTypes)}. (Nếu là công văn có chữ "V/v" thì chọn "Công văn").
+- "issuingUnit": Tên cơ quan/tổ chức ban hành ở góc trên bên trái (VD: "Tỉnh Đoàn Quảng Trị", "Đoàn UBND tỉnh Quảng Trị"). Nếu không có ghi "".
+- "title": Trích yếu nội dung văn bản đúng nguyên văn 100% theo văn bản (ví dụ dòng sau "V/v" hoặc dòng tiêu đề chính dưới tên loại văn bản), viết chuẩn chính tả tiếng Việt, không kèm chữ "Kính gửi".`;
+
+  const parts = [{ text: instruction }];
+  if (extractedText && extractedText.trim().length > 20) {
+    parts.push({ text: 'NỘI DUNG VĂN BẢN:\n' + extractedText.slice(0, 4500) });
+  }
+  if (imageBase64) {
+    parts.push({ inlineData: { mimeType: imageMime || 'image/jpeg', data: imageBase64 } });
+  }
+
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  for (const m of models) {
+    try {
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: {
+            temperature: 0,
+            responseMimeType: 'application/json'
+          }
+        })
+      });
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      const rawTxt = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text;
+      if (!rawTxt) continue;
+      const parsed = JSON.parse(rawTxt);
+      if (parsed && typeof parsed === 'object') return parsed;
+    } catch (_) {}
+  }
+  return null;
+}
+
+window.autoExtractDocumentMetadata = async function (file, mode) {
+  if (!file) return;
+  const statusId = mode === 'incoming' ? 'inc-doc-ai-extract-status' : 'admin-doc-ai-extract-status';
+  const setStatus = (html) => {
+    const el = document.getElementById(statusId);
+    if (el) el.innerHTML = html;
+  };
+
+  setStatus('<div style="font-size:12px; color:#0284c7; background:#f0f9ff; border:1px solid #bae6fd; padding:6px 10px; border-radius:6px; font-weight:700;">⏳ AI đang đọc chính xác nội dung văn bản để tự động điền thông tin...</div>');
+
+  try {
+    const { extractedText, imageBase64, imageMime } = await _extractTextOrImageFromDocFile(file);
+    const regexMeta = extractedText ? _parseVietnameseDocTextRegex(extractedText) : {};
+    const aiMeta = (extractedText || imageBase64) ? await _callGeminiExtractDocMetadata(extractedText, imageBase64, imageMime) : null;
+
+    const finalMeta = {
+      docNumber: (aiMeta && aiMeta.docNumber) || regexMeta.docNumber || '',
+      docDate: (aiMeta && /^\d{4}-\d{2}-\d{2}$/.test(aiMeta.docDate || '') ? aiMeta.docDate : '') || regexMeta.docDate || '',
+      docType: (aiMeta && aiMeta.docType) || regexMeta.docType || '',
+      issuingUnit: (aiMeta && aiMeta.issuingUnit) || regexMeta.issuingUnit || '',
+      title: (aiMeta && aiMeta.title) || regexMeta.title || ''
+    };
+
+    if (mode === 'incoming') {
+      window._incDocDraft = window._incDocDraft || {};
+      if (finalMeta.docNumber) {
+        window._incDocDraft.docNumber = finalMeta.docNumber;
+        const el = document.getElementById('inc-doc-number');
+        if (el) el.value = finalMeta.docNumber;
+      }
+      if (finalMeta.docDate) {
+        window._incDocDraft.docDate = finalMeta.docDate;
+        const el = document.getElementById('inc-doc-date');
+        if (el) el.value = finalMeta.docDate;
+      }
+      if (finalMeta.docType) {
+        window._incDocDraft.docType = finalMeta.docType;
+        const el = document.getElementById('inc-doc-type');
+        if (el) el.value = finalMeta.docType;
+      }
+      if (finalMeta.issuingUnit) {
+        window._incDocDraft.issuingUnit = finalMeta.issuingUnit;
+        const el = document.getElementById('inc-doc-issuing-unit');
+        if (el) el.value = finalMeta.issuingUnit;
+      }
+      if (finalMeta.title) {
+        window._incDocDraft.title = finalMeta.title;
+        const el = document.getElementById('inc-doc-title');
+        if (el) el.value = finalMeta.title;
+      }
+    } else {
+      window._adminDocDraft = window._adminDocDraft || {};
+      if (finalMeta.docNumber) {
+        window._adminDocDraft.docNumber = finalMeta.docNumber;
+        const el = document.getElementById('admin-doc-number');
+        if (el) el.value = finalMeta.docNumber;
+      }
+      if (finalMeta.docDate) {
+        window._adminDocDraft.docDate = finalMeta.docDate;
+        const el = document.getElementById('admin-doc-date');
+        if (el) el.value = finalMeta.docDate;
+      }
+      if (finalMeta.docType) {
+        const typeEl = document.getElementById('admin-doc-type');
+        const validOpts = typeEl ? Array.from(typeEl.options).map(o => o.value) : ['Hướng dẫn', 'Kế hoạch', 'Báo cáo', 'Thông báo', 'Quyết định', 'Công văn', 'Tài liệu khác'];
+        const chosenType = validOpts.includes(finalMeta.docType) ? finalMeta.docType : 'Tài liệu khác';
+        window._adminDocDraft.docType = chosenType;
+        if (typeEl) typeEl.value = chosenType;
+      }
+      if (finalMeta.title) {
+        window._adminDocDraft.title = finalMeta.title;
+        const el = document.getElementById('admin-doc-title');
+        if (el) el.value = finalMeta.title;
+      }
+    }
+
+    const filledCount = [finalMeta.docNumber, finalMeta.docDate, finalMeta.docType, finalMeta.title].filter(Boolean).length;
+    if (filledCount > 0) {
+      setStatus(`<div style="font-size:12px; color:#15803d; background:#f0fdf4; border:1px solid #86efac; padding:6px 10px; border-radius:6px; font-weight:700; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <span>✅ AI đã đọc tệp "${escapeHtml(file.name)}" và tự điền chính xác ${filledCount}/4 trường thông tin!</span>
+        <button type="button" onclick="autoExtractDocumentMetadata(window.${mode === 'incoming' ? '_incDocChosenFiles' : '_adminDocChosenFiles'}[0], '${mode}')" style="background:#fff; border:1px solid #86efac; color:#15803d; border-radius:5px; padding:2px 8px; font-size:11px; font-weight:700; cursor:pointer;">🔁 Đọc lại</button>
+      </div>`);
+    } else {
+      setStatus('<div style="font-size:12px; color:#b45309; background:#fefce8; border:1px solid #fde047; padding:6px 10px; border-radius:6px; font-weight:600;">⚠️ Tệp chưa đọc được chữ (có thể là định dạng chưa hỗ trợ hoặc chưa cấu hình Gemini API Key). Vui lòng nhập tay hoặc kiểm tra API Key AI.</div>');
+    }
+  } catch (err) {
+    console.warn('autoExtractDocumentMetadata error:', err);
+    setStatus('<div style="font-size:12px; color:#b45309; background:#fefce8; border:1px solid #fde047; padding:6px 10px; border-radius:6px;">⚠️ Không thể tự bóc tách tệp này, anh vui lòng kiểm tra lại.</div>');
+  }
 };
