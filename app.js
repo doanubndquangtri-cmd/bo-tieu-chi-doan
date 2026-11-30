@@ -42579,37 +42579,50 @@ async function _extractTextOrImageFromDocFile(file) {
       await ensurePdfJsLoaded().catch(() => {});
     }
     if (typeof pdfjsLib !== 'undefined') {
-      const buf = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
-      const page1 = await pdf.getPage(1);
-      const textContent = await page1.getTextContent();
-      const lines = [];
-      let lastY = null;
-      let curLine = [];
-      (textContent.items || []).forEach(it => {
-        const y = it.transform ? Math.round(it.transform[5]) : 0;
-        if (lastY !== null && Math.abs(y - lastY) > 5) {
-          if (curLine.length) lines.push(curLine.join(' '));
-          curLine = [];
+      try {
+        if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
+          pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
         }
-        curLine.push(it.str || '');
-        lastY = y;
-      });
-      if (curLine.length) lines.push(curLine.join(' '));
-      extractedText = lines.join('\n').replace(/[ \t]+/g, ' ').trim();
+        const buf = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+        const page1 = await pdf.getPage(1);
+        const textContent = await page1.getTextContent();
+        const lines = [];
+        let lastY = null;
+        let curLine = [];
+        (textContent.items || []).forEach(it => {
+          const y = it.transform ? Math.round(it.transform[5]) : 0;
+          if (lastY !== null && Math.abs(y - lastY) > 5) {
+            if (curLine.length) lines.push(curLine.join(' '));
+            curLine = [];
+          }
+          curLine.push(it.str || '');
+          lastY = y;
+        });
+        if (curLine.length) lines.push(curLine.join(' '));
+        extractedText = lines.join('\n').replace(/[ \t]+/g, ' ').trim();
 
-      // Nếu là PDF scan (ít chữ text), chụp trang 1 thành ảnh nét gửi Gemini Vision
-      if (extractedText.replace(/\s+/g, '').length < 80) {
-        const viewport = page1.getViewport({ scale: 1.8 });
-        const canvas = document.createElement('canvas');
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        const ctx = canvas.getContext('2d');
-        await page1.render({ canvasContext: ctx, viewport: viewport }).promise;
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-        imageBase64 = dataUrl.split(',')[1] || '';
-        imageMime = 'image/jpeg';
+        // Nếu là PDF scan (ít chữ text), chụp trang 1 thành ảnh nét gửi Gemini Vision
+        if (extractedText.replace(/\s+/g, '').length < 80) {
+          const viewport = page1.getViewport({ scale: 1.8 });
+          const canvas = document.createElement('canvas');
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          const ctx = canvas.getContext('2d');
+          await page1.render({ canvasContext: ctx, viewport: viewport }).promise;
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+          imageBase64 = dataUrl.split(',')[1] || '';
+          imageMime = 'image/jpeg';
+        }
+      } catch (pdfErr) {
+        console.warn('PDF.js extract fallback to raw PDF:', pdfErr);
       }
+    }
+    // Fallback cuối cùng nếu PDF.js lỗi hoặc chưa tải được: gửi thẳng PDF cho Gemini đọc
+    if (!extractedText && !imageBase64 && file.size <= 10 * 1024 * 1024) {
+      const dataUrl = await readFileAsDataURL(file);
+      imageBase64 = String(dataUrl).split(',')[1] || '';
+      imageMime = 'application/pdf';
     }
   }
 
@@ -42617,8 +42630,12 @@ async function _extractTextOrImageFromDocFile(file) {
 }
 
 async function _callGeminiExtractDocMetadata(extractedText, imageBase64, imageMime) {
-  let apiKey = (window.getEffectiveGeminiApiKey ? window.getEffectiveGeminiApiKey() : (typeof DEFAULT_GEMINI_API_KEY !== 'undefined' ? DEFAULT_GEMINI_API_KEY : '')).trim();
-  if (!apiKey || apiKey.includes('API_KEY')) return null;
+  const keysToTry = [];
+  const effKey = (window.getEffectiveGeminiApiKey ? window.getEffectiveGeminiApiKey() : '').trim();
+  const defKey = (typeof DEFAULT_GEMINI_API_KEY !== 'undefined' ? DEFAULT_GEMINI_API_KEY : '').trim();
+  if (effKey && !effKey.includes('API_KEY')) keysToTry.push(effKey);
+  if (defKey && !defKey.includes('API_KEY') && !keysToTry.includes(defKey)) keysToTry.push(defKey);
+  if (keysToTry.length === 0) return { _err: 'Chưa có Gemini API Key' };
 
   const allowedTypes = typeof INCOMING_DOC_TYPES !== 'undefined'
     ? INCOMING_DOC_TYPES
@@ -42626,7 +42643,7 @@ async function _callGeminiExtractDocMetadata(extractedText, imageBase64, imageMi
 
   const instruction = `Bạn là trợ lý văn thư hành chính Việt Nam. Hãy đọc CHÍNH XÁC TỪNG CHỮ của văn bản được cung cấp và trích xuất đúng nguyên văn (tuyệt đối KHÔNG tự bịa, KHÔNG suy đoán nếu không có trong văn bản).
 Trả về JSON duy nhất với các trường:
-- "docNumber": Số/ký hiệu văn bản đúng nguyên văn sau chữ "Số:" (VD: "112-CV/ĐTN" hoặc "05/KH-ĐTN"). Nếu không có ghi "".
+- "docNumber": Số/ký hiệu văn bản đúng nguyên văn sau chữ "Số:" (VD: "112-CV/ĐTN" hoặc "05/KH-ĐTN" hoặc "02-TB/ĐTN"). Nếu không có ghi "".
 - "docDate": Ngày ban hành định dạng "YYYY-MM-DD" lấy từ dòng "..., ngày ... tháng ... năm ...". Nếu không có ghi "".
 - "docType": Chọn chính xác 1 giá trị phù hợp nhất trong danh sách: ${JSON.stringify(allowedTypes)}. (Nếu là công văn có chữ "V/v" thì chọn "Công văn").
 - "issuingUnit": Tên cơ quan/tổ chức ban hành ở góc trên bên trái (VD: "Tỉnh Đoàn Quảng Trị", "Đoàn UBND tỉnh Quảng Trị"). Nếu không có ghi "".
@@ -42640,29 +42657,39 @@ Trả về JSON duy nhất với các trường:
     parts.push({ inlineData: { mimeType: imageMime || 'image/jpeg', data: imageBase64 } });
   }
 
-  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
-  for (const m of models) {
-    try {
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: {
-            temperature: 0,
-            responseMimeType: 'application/json'
-          }
-        })
-      });
-      if (!resp.ok) continue;
-      const data = await resp.json();
-      const rawTxt = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text;
-      if (!rawTxt) continue;
-      const parsed = JSON.parse(rawTxt);
-      if (parsed && typeof parsed === 'object') return parsed;
-    } catch (_) {}
+  const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+  let lastErr = '';
+  for (const apiKey of keysToTry) {
+    for (const m of models) {
+      try {
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: {
+              temperature: 0,
+              responseMimeType: 'application/json'
+            }
+          })
+        });
+        if (!resp.ok) {
+          lastErr = `HTTP ${resp.status} (${m})`;
+          continue;
+        }
+        const data = await resp.json();
+        const rawTxt = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text;
+        if (!rawTxt) continue;
+        const cleanedJson = rawTxt.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+        const jsonMatch = cleanedJson.match(/\{[\s\S]*\}/);
+        const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleanedJson);
+        if (parsed && typeof parsed === 'object') return parsed;
+      } catch (e) {
+        lastErr = e.message || String(e);
+      }
+    }
   }
-  return null;
+  return { _err: lastErr || 'Không kết nối được Gemini AI' };
 }
 
 window.autoExtractDocumentMetadata = async function (file, mode) {
@@ -42748,7 +42775,8 @@ window.autoExtractDocumentMetadata = async function (file, mode) {
         <button type="button" onclick="autoExtractDocumentMetadata(window.${mode === 'incoming' ? '_incDocChosenFiles' : '_adminDocChosenFiles'}[0], '${mode}')" style="background:#fff; border:1px solid #86efac; color:#15803d; border-radius:5px; padding:2px 8px; font-size:11px; font-weight:700; cursor:pointer;">🔁 Đọc lại</button>
       </div>`);
     } else {
-      setStatus('<div style="font-size:12px; color:#b45309; background:#fefce8; border:1px solid #fde047; padding:6px 10px; border-radius:6px; font-weight:600;">⚠️ Tệp chưa đọc được chữ (có thể là định dạng chưa hỗ trợ hoặc chưa cấu hình Gemini API Key). Vui lòng nhập tay hoặc kiểm tra API Key AI.</div>');
+      const reasonText = (aiMeta && aiMeta._err) ? ` (${escapeHtml(aiMeta._err)})` : '';
+      setStatus(`<div style="font-size:12px; color:#b45309; background:#fefce8; border:1px solid #fde047; padding:6px 10px; border-radius:6px; font-weight:600;">⚠️ Tệp chưa đọc được chữ${reasonText}. Vui lòng nhập tay hoặc kiểm tra API Key AI.</div>`);
     }
   } catch (err) {
     console.warn('autoExtractDocumentMetadata error:', err);
