@@ -306,3 +306,6 @@
          - **31. Khóa nhập/sửa link đối với tài khoản Cơ sở Đoàn khi chưa có đợt Phát động Lệnh lan tỏa hoặc đã hết hạn/chốt điểm (30/11/2026)**:
            - Trong `renderFbSheetHubTab`, tính `isUnitFbLocked = isUnit && (!linkedCrit || (linkedBoard && linkedBoard.finalized) || isLinkedExpired)`.
            - Khi `isUnitFbLocked === true`, ẩn nút `⚡ Dán nhanh nhiều link`, ẩn các ô `<input>` / nút `Gửi` / `✏️` / `🗑️`, đồng thời hiển thị thông báo khóa rõ ràng cho tài khoản cơ sở Đoàn đến khi Ban Thường vụ phát động đợt Lệnh lan tỏa mới.
+         - **32. Nâng cấp `🗄️ Kho văn bản Đoàn UBND tỉnh`: AI tự đặt tên văn bản & Lưu từng tệp ngay lập tức (01/12/2026)**:
+           - Trong `uploadFilesToAdminVault`, tự động chạy AI đọc nội dung trang đầu để đặt tên chuẩn `[Số/Ký hiệu] Trích yếu nội dung` (kèm tên file gốc & ngày văn bản ở dòng phụ để dễ dò tìm).
+           - Chuyển từ lưu dồn 1 lần ở cuối sang **upload xong tệp nào là lưu ngay tệp đó vào `cloud_db.json` và cập nhật bảng tức thì**, có thanh tiến trình trực tiếp và cô lập lỗi từng tệp.

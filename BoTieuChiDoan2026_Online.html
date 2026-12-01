@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <!-- Tối ưu tốc độ mở trang cực hạn (0ms): Preload tài nguyên trọng yếu -->
-  <link rel="preload" href="./app.js?v=20261119_chat_1796040077344" as="script" />
-  <link rel="preload" href="./styles.css?v=20261119_chat_1796040077344" as="style" />
+  <link rel="preload" href="./app.js?v=20261119_chat_1796097624273" as="script" />
+  <link rel="preload" href="./styles.css?v=20261119_chat_1796097624273" as="style" />
   <title>Bộ tiêu chí các tổ chức cơ sở Đoàn trực thuộc Đoàn UBND tỉnh - Hệ thống Quản lý & Tổng hợp Bộ Tiêu chí</title>
   
   <!-- PWA & Mobile Web App Meta Tags -->
@@ -48684,6 +48684,7 @@ function renderAdminVaultDocsSection(vaultDocs) {
             ➕ Chọn nhiều tệp tải lên kho
           </button>
         </div>
+        ${state.vaultUploadStatusHtml ? `<div style="margin-top:10px;">${state.vaultUploadStatusHtml}</div>` : ''}
       </div>
 
       <!-- Thanh lọc thư mục & tìm kiếm -->
@@ -48719,7 +48720,10 @@ function renderAdminVaultDocsSection(vaultDocs) {
               <tr style="border-bottom:1px solid #f1f5f9;">
                 <td style="text-align:center; font-weight:700; color:#64748b;">${idx + 1}</td>
                 <td><span style="background:#f5f3ff; color:#6d28d9; border:1px solid #ddd6fe; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:700;">📁 ${escapeHtml(d.folder || 'Chung')}</span></td>
-                <td style="font-weight:700; color:#0f172a; word-break:break-word;">📄 ${escapeHtml(d.title || d.file_name || 'Văn bản')}</td>
+                <td style="font-weight:700; color:#0f172a; word-break:break-word;">
+                  <div>📄 ${escapeHtml(d.title || d.file_name || 'Văn bản')}</div>
+                  ${d.file_name && d.title && d.file_name !== d.title ? `<div style="font-size:11px; color:#64748b; font-weight:500; margin-top:2px;">📎 ${escapeHtml(d.file_name)}${d.doc_date ? ` • Ngày VB: ${escapeHtml(d.doc_date)}` : ''}</div>` : ''}
+                </td>
                 <td style="text-align:center; color:#64748b; font-size:11.5px;">${d.file_size ? formatBytes(d.file_size) : '—'}</td>
                 <td style="text-align:center; color:#64748b; font-size:11.5px;">${escapeHtml(String(d.created_at || '').slice(0, 10))}</td>
                 <td style="text-align:center; white-space:nowrap;">
@@ -48762,14 +48766,41 @@ window.uploadFilesToAdminVault = async function (fileList) {
   const folder = (folderInput ? folderInput.value : (state.vaultTargetFolder || 'Chung')).trim() || 'Chung';
   state.vaultTargetFolder = folder;
 
-  if (typeof showToast === 'function') showToast(`⏳ Đang tải ${files.length} tệp vào Kho văn bản (${folder})...`, 'info');
-  const newItems = [];
+  let savedCount = 0;
+  let failedCount = 0;
 
-  for (const file of files) {
+  for (let idx = 0; idx < files.length; idx++) {
+    const file = files[idx];
+    state.vaultUploadStatusHtml = `<div style="font-size:12px; color:#4c1d95; background:#fff; border:1px solid #c4b5fd; border-radius:7px; padding:6px 12px; font-weight:700; display:inline-block;">⏳ Đang đọc tên văn bản bằng AI &amp; tải lên tệp ${idx + 1}/${files.length}: "${escapeHtml(file.name)}"...</div>`;
+    renderApp();
+
     try {
+      // 1. AI tự động đọc Số văn bản, Ngày & Trích yếu để đặt tên văn bản chuẩn xác
+      let smartTitle = file.name;
+      let docNumber = '';
+      let docDate = '';
+      let docType = '';
+      try {
+        const { extractedText, imageBase64, imageMime } = await _extractTextOrImageFromDocFile(file);
+        const regexMeta = extractedText ? _parseVietnameseDocTextRegex(extractedText) : {};
+        const aiMeta = (extractedText || imageBase64) ? await _callGeminiExtractDocMetadata(extractedText, imageBase64, imageMime) : null;
+        docNumber = (aiMeta && aiMeta.docNumber) || regexMeta.docNumber || '';
+        docDate = (aiMeta && /^\d{4}-\d{2}-\d{2}$/.test(aiMeta.docDate || '') ? aiMeta.docDate : '') || regexMeta.docDate || '';
+        docType = (aiMeta && aiMeta.docType) || regexMeta.docType || '';
+        const extractedTitle = (aiMeta && aiMeta.title) || regexMeta.title || '';
+        if (docNumber && extractedTitle) {
+          smartTitle = `[${docNumber}] ${extractedTitle}`;
+        } else if (extractedTitle) {
+          smartTitle = extractedTitle;
+        }
+      } catch (aiErr) {
+        console.warn('Vault AI title extract fallback to filename:', aiErr);
+      }
+
+      // 2. Tải tệp lên Google Drive
       const b64 = await readFileAsDataURL(file);
-      let fileUrl = b64;
-      let downloadUrl = b64;
+      let fileUrl = '';
+      let downloadUrl = '';
       if (typeof uploadFileToCloud === 'function' && getGoogleDriveScriptUrl()) {
         try {
           const upRes = await uploadFileToCloud(b64, file.name, 0, 'admin_vault');
@@ -48778,35 +48809,55 @@ window.uploadFilesToAdminVault = async function (fileList) {
             downloadUrl = upRes.downloadUrl || upRes.fileUrl;
           }
         } catch (upErr) {
-          console.warn('Vault Drive upload fallback:', upErr);
+          console.warn('Vault Drive upload error:', upErr);
         }
       }
-      newItems.push({
+      if (!fileUrl) {
+        if (file.size <= 2.5 * 1024 * 1024) {
+          fileUrl = b64;
+          downloadUrl = b64;
+        } else {
+          throw new Error('Không tải được tệp lớn lên Google Drive');
+        }
+      }
+
+      const newItem = {
         id: 'vault_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
         folder: folder,
-        title: file.name,
+        title: smartTitle,
+        doc_number: docNumber,
+        doc_date: docDate,
+        doc_type: docType,
         file_name: file.name,
         file_size: file.size || 0,
         file_url: fileUrl,
         download_url: downloadUrl,
         created_at: nowISO()
-      });
+      };
+
+      // 3. Lưu ngay lập tức từng tệp lên Cloud DB (upload cái nào cập nhật cái đó!)
+      await mutateCloudDB(db => {
+        if (!Array.isArray(db.admin_vault_docs)) db.admin_vault_docs = [];
+        db.admin_vault_docs.unshift(newItem);
+        if (typeof recordAdminAuditLog === 'function') {
+          recordAdminAuditLog(db, 'Lưu Kho văn bản', `Đã lưu "${smartTitle}" vào thư mục "${folder}".`);
+        }
+      }, `Upload vault doc ${file.name}`);
+
+      savedCount++;
+      if (typeof showToast === 'function') showToast(`✅ (${savedCount}/${files.length}) Đã lưu: ${smartTitle}`, 'success');
+      renderApp();
     } catch (err) {
-      console.error('Vault file error:', err);
+      failedCount++;
+      console.error('Vault file error:', file.name, err);
+      if (typeof showToast === 'function') showToast(`⚠️ Lỗi tệp "${file.name}": ${err.message || err}`, 'error');
     }
   }
 
-  if (newItems.length > 0) {
-    await mutateCloudDB(db => {
-      if (!Array.isArray(db.admin_vault_docs)) db.admin_vault_docs = [];
-      newItems.slice().reverse().forEach(it => db.admin_vault_docs.unshift(it));
-      if (typeof recordAdminAuditLog === 'function') {
-        recordAdminAuditLog(db, 'Lưu Kho văn bản', `Đã thêm ${newItems.length} tệp vào thư mục "${folder}".`);
-      }
-    }, `Upload ${newItems.length} files to Admin Vault`);
-    if (typeof showToast === 'function') showToast(`✅ Đã lưu ${newItems.length} tệp vào Kho văn bản Đoàn UBND tỉnh!`, 'success');
-    renderApp();
-  }
+  state.vaultUploadStatusHtml = savedCount > 0
+    ? `<div style="font-size:12px; color:#15803d; background:#dcfce7; border:1px solid #86efac; border-radius:7px; padding:6px 12px; font-weight:700; display:inline-block;">✅ Hoàn tất: Đã lưu ${savedCount} văn bản vào Kho${failedCount > 0 ? ` (${failedCount} tệp lỗi)` : ''}!</div>`
+    : `<div style="font-size:12px; color:#b91c1c; background:#fee2e2; border:1px solid #fca5a5; border-radius:7px; padding:6px 12px; font-weight:700; display:inline-block;">⚠️ Không thể lưu tệp nào, vui lòng kiểm tra kết nối Google Drive.</div>`;
+  renderApp();
 };
 
 window.renameAdminVaultDoc = async function (docId) {
@@ -49198,7 +49249,7 @@ window.importLanToaScoresFromExcelFile = async function (critId, file) {
 </script>
   <script>
     // 0. Tự động kiểm tra bản cập nhật và dọn sạch cache cũ trên điện thoại / App PWA
-    const CURRENT_BUILD_TS = 1796040077344;
+    const CURRENT_BUILD_TS = 1796097624273;
     (async function autoUpdatePWA() {
       try {
         const lastTs = Number(localStorage.getItem('doan2026_pwa_ts')) || 0;
