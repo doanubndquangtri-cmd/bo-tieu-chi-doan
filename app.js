@@ -42395,26 +42395,28 @@ function renderAdminVaultDocsSection(vaultDocs) {
           <thead>
             <tr style="background:#f5f3ff; border-bottom:1.5px solid #ddd6fe; color:#4c1d95;">
               <th style="width:45px; text-align:center; padding:8px;">STT</th>
-              <th style="width:135px; padding:8px;">Thư mục</th>
+              <th style="width:125px; padding:8px;">Thư mục</th>
               <th style="padding:8px;">Tên văn bản / Tệp lưu trữ</th>
-              <th style="width:90px; text-align:center; padding:8px;">Dung lượng</th>
-              <th style="width:125px; text-align:center; padding:8px;">Ngày lưu</th>
-              <th style="width:170px; text-align:center; padding:8px;">Thao tác</th>
+              <th style="width:115px; text-align:center; padding:8px;">Ngày ban hành</th>
+              <th style="width:85px; text-align:center; padding:8px;">Dung lượng</th>
+              <th style="width:110px; text-align:center; padding:8px;">Ngày lưu</th>
+              <th style="width:165px; text-align:center; padding:8px;">Thao tác</th>
             </tr>
           </thead>
           <tbody>
             ${filtered.length === 0 ? `
-              <tr><td colspan="6" style="text-align:center; padding:28px; color:#64748b;">Kho văn bản chưa có tệp nào phù hợp. Hãy kéo thả tệp vào khung phía trên!</td></tr>
+              <tr><td colspan="7" style="text-align:center; padding:28px; color:#64748b;">Kho văn bản chưa có tệp nào phù hợp. Hãy kéo thả tệp vào khung phía trên!</td></tr>
             ` : filtered.map((d, idx) => `
               <tr style="border-bottom:1px solid #f1f5f9;">
                 <td style="text-align:center; font-weight:700; color:#64748b;">${idx + 1}</td>
                 <td><span style="background:#f5f3ff; color:#6d28d9; border:1px solid #ddd6fe; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:700;">📁 ${escapeHtml(d.folder || 'Chung')}</span></td>
                 <td style="font-weight:700; color:#0f172a; word-break:break-word;">
                   <div>📄 ${escapeHtml(d.title || d.file_name || 'Văn bản')}</div>
-                  ${d.file_name && d.title && d.file_name !== d.title ? `<div style="font-size:11px; color:#64748b; font-weight:500; margin-top:2px;">📎 ${escapeHtml(d.file_name)}${d.doc_date ? ` • Ngày VB: ${escapeHtml(d.doc_date)}` : ''}</div>` : ''}
+                  ${d.file_name && d.title && d.file_name !== d.title ? `<div style="font-size:11px; color:#64748b; font-weight:500; margin-top:2px;">📎 ${escapeHtml(d.file_name)}</div>` : ''}
                 </td>
+                <td style="text-align:center; font-weight:700; color:${d.doc_date ? '#0369a1' : '#94a3b8'}; font-size:12px; white-space:nowrap;">${d.doc_date ? escapeHtml(formatDateVN(d.doc_date)) : '—'}</td>
                 <td style="text-align:center; color:#64748b; font-size:11.5px;">${d.file_size ? formatBytes(d.file_size) : '—'}</td>
-                <td style="text-align:center; color:#64748b; font-size:11.5px;">${escapeHtml(String(d.created_at || '').slice(0, 10))}</td>
+                <td style="text-align:center; color:#64748b; font-size:11.5px; white-space:nowrap;">${escapeHtml(formatDateVN(String(d.created_at || '').slice(0, 10)))}</td>
                 <td style="text-align:center; white-space:nowrap;">
                   <button type="button" onclick="openFileInlinePreviewModal('${escapeHtml(d.file_url)}', '${escapeHtml(d.file_name || d.title)}')" class="btn btn-sm" style="background:#e0f2fe; color:#0369a1; border:none; padding:3px 7px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer;">👁️ Xem</button>
                   <a href="${escapeHtml(d.download_url || d.file_url)}" target="_blank" rel="noopener" class="btn btn-sm" style="background:#dcfce7; color:#15803d; border:none; padding:3px 7px; border-radius:5px; font-size:11px; font-weight:700; text-decoration:none;">📥 Tải</a>
@@ -42554,6 +42556,8 @@ window.renameAdminVaultDoc = async function (docId) {
   if (!doc) return;
   const newTitle = prompt('Nhập tên hiển thị mới cho văn bản:', doc.title || doc.file_name || '');
   if (newTitle === null) return;
+  const newDocDate = prompt('Nhập ngày ban hành (YYYY-MM-DD, VD: 2026-11-26):', doc.doc_date || '');
+  if (newDocDate === null) return;
   const newFolder = prompt('Nhập tên thư mục lưu trữ:', doc.folder || 'Chung');
   if (newFolder === null) return;
 
@@ -42561,6 +42565,7 @@ window.renameAdminVaultDoc = async function (docId) {
     const item = (db.admin_vault_docs || []).find(d => String(d.id) === String(docId));
     if (!item) return;
     if (newTitle.trim()) item.title = newTitle.trim();
+    item.doc_date = newDocDate.trim();
     item.folder = newFolder.trim() || 'Chung';
   }, `Rename vault doc ${docId}`);
   renderApp();
