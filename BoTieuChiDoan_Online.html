@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <!-- Tối ưu tốc độ mở trang cực hạn (0ms): Preload tài nguyên trọng yếu -->
-  <link rel="preload" href="./app.js?v=20261119_chat_1796098896750" as="script" />
-  <link rel="preload" href="./styles.css?v=20261119_chat_1796098896750" as="style" />
+  <link rel="preload" href="./app.js?v=20261119_chat_1796182715254" as="script" />
+  <link rel="preload" href="./styles.css?v=20261119_chat_1796182715254" as="style" />
   <title>Bộ tiêu chí các tổ chức cơ sở Đoàn trực thuộc Đoàn UBND tỉnh - Hệ thống Quản lý & Tổng hợp Bộ Tiêu chí</title>
   
   <!-- PWA & Mobile Web App Meta Tags -->
@@ -9921,10 +9921,15 @@ function isCriterionOpen(crit) {
 function getRankings() {
 
   const activeUnits = state.units.filter((u) => Number(u.is_active) === 1);
+  const starGroups = (typeof getRankingMonthGroups === 'function' ? getRankingMonthGroups() : []).filter(g => {
+    const lbl = String(g && g.label ? g.label : '').toLowerCase();
+    return lbl.includes('sao') || lbl.includes('(*)') || lbl.includes('tiêu chí sao') || lbl.includes('*');
+  });
 
   const list = activeUnits.map((u) => {
 
     const total = getUnitTotalScore(u.id);
+    const starScore = starGroups.reduce((acc, sg) => acc + Number(getUnitMonthScore(u.id, sg.key) || 0), 0);
 
     let reportsDone = 0;
 
@@ -9943,11 +9948,11 @@ function getRankings() {
       }
     }
 
-    return { unit: u, total, reportsDone, criteriaCount };
+    return { unit: u, total, starScore, reportsDone, criteriaCount };
 
   });
 
-  list.sort((a, b) => b.total - a.total || a.unit.display_order - b.unit.display_order);
+  list.sort((a, b) => (b.starScore - a.starScore) || (b.total - a.total) || (a.unit.display_order - b.unit.display_order));
 
   list.forEach((item, idx) => {
 
@@ -49254,7 +49259,7 @@ window.importLanToaScoresFromExcelFile = async function (critId, file) {
 </script>
   <script>
     // 0. Tự động kiểm tra bản cập nhật và dọn sạch cache cũ trên điện thoại / App PWA
-    const CURRENT_BUILD_TS = 1796098896750;
+    const CURRENT_BUILD_TS = 1796182715254;
     (async function autoUpdatePWA() {
       try {
         const lastTs = Number(localStorage.getItem('doan2026_pwa_ts')) || 0;

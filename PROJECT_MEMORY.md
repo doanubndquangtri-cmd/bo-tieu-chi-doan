@@ -309,3 +309,5 @@
          - **32. Nâng cấp `🗄️ Kho văn bản Đoàn UBND tỉnh`: AI tự đặt tên văn bản & Lưu từng tệp ngay lập tức (01/12/2026)**:
            - Trong `uploadFilesToAdminVault`, tự động chạy AI đọc nội dung trang đầu để đặt tên chuẩn `[Số/Ký hiệu] Trích yếu nội dung` (kèm tên file gốc & ngày văn bản ở dòng phụ để dễ dò tìm).
            - Chuyển từ lưu dồn 1 lần ở cuối sang **upload xong tệp nào là lưu ngay tệp đó vào `cloud_db.json` và cập nhật bảng tức thì**, có thanh tiến trình trực tiếp và cô lập lỗi từng tệp.
+         - **33. Ưu tiên xếp hạng theo điểm `⭐ BỘ TIÊU CHÍ SAO (*)` trước rồi mới tính Tổng điểm (02/12/2026)**:
+           - Cập nhật `getRankings()` trong `app.js`: tính tổng điểm `starScore` thuộc nhóm `Bộ tiêu chí sao (*)` cho từng cơ sở Đoàn; sắp xếp theo `(b.starScore - a.starScore) || (b.total - a.total) || (a.unit.display_order - b.unit.display_order)`.

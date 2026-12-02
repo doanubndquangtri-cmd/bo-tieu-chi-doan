@@ -3610,10 +3610,15 @@ function isCriterionOpen(crit) {
 function getRankings() {
 
   const activeUnits = state.units.filter((u) => Number(u.is_active) === 1);
+  const starGroups = (typeof getRankingMonthGroups === 'function' ? getRankingMonthGroups() : []).filter(g => {
+    const lbl = String(g && g.label ? g.label : '').toLowerCase();
+    return lbl.includes('sao') || lbl.includes('(*)') || lbl.includes('tiêu chí sao') || lbl.includes('*');
+  });
 
   const list = activeUnits.map((u) => {
 
     const total = getUnitTotalScore(u.id);
+    const starScore = starGroups.reduce((acc, sg) => acc + Number(getUnitMonthScore(u.id, sg.key) || 0), 0);
 
     let reportsDone = 0;
 
@@ -3632,11 +3637,11 @@ function getRankings() {
       }
     }
 
-    return { unit: u, total, reportsDone, criteriaCount };
+    return { unit: u, total, starScore, reportsDone, criteriaCount };
 
   });
 
-  list.sort((a, b) => b.total - a.total || a.unit.display_order - b.unit.display_order);
+  list.sort((a, b) => (b.starScore - a.starScore) || (b.total - a.total) || (a.unit.display_order - b.unit.display_order));
 
   list.forEach((item, idx) => {
 
