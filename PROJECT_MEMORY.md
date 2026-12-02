@@ -311,3 +311,5 @@
            - Chuyển từ lưu dồn 1 lần ở cuối sang **upload xong tệp nào là lưu ngay tệp đó vào `cloud_db.json` và cập nhật bảng tức thì**, có thanh tiến trình trực tiếp và cô lập lỗi từng tệp.
          - **33. Ưu tiên xếp hạng theo điểm `⭐ BỘ TIÊU CHÍ SAO (*)` trước rồi mới tính Tổng điểm (02/12/2026)**:
            - Cập nhật `getRankings()` trong `app.js`: tính tổng điểm `starScore` thuộc nhóm `Bộ tiêu chí sao (*)` cho từng cơ sở Đoàn; sắp xếp theo `(b.starScore - a.starScore) || (b.total - a.total) || (a.unit.display_order - b.unit.display_order)`.
+         - **34. Sửa lỗi ô tìm kiếm trong `🗄️ Kho văn bản Đoàn UBND tỉnh` bị mất con trỏ khi gõ (02/12/2026)**:
+           - Thay `oninput="...; renderApp();"` bằng `onVaultSearchInput(this.value)` chỉ cập nhật trực tiếp `#vault-docs-tbody` qua `_renderAdminVaultRowsHtml(filtered)`, giữ nguyên 100% con trỏ nhập liệu và bộ gõ tiếng Việt ngay cả khi kho có 435+ văn bản.

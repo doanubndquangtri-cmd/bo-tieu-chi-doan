@@ -42391,7 +42391,7 @@ function renderAdminVaultDocsSection(vaultDocs) {
             return `<button type="button" onclick="state.vaultFolderFilter='${escapeHtml(f)}'; renderApp();" style="padding:4px 10px; border-radius:16px; font-size:12px; font-weight:700; cursor:pointer; border:1px solid ${folderFilter === f ? '#6d28d9' : '#cbd5e1'}; background:${folderFilter === f ? '#6d28d9' : '#fff'}; color:${folderFilter === f ? '#fff' : '#334155'};">📁 ${escapeHtml(f)} (${cnt})</button>`;
           }).join('')}
         </div>
-        <input type="text" value="${escapeHtml(state.vaultSearch || '')}" oninput="state.vaultSearch=this.value; renderApp();" placeholder="🔍 Tìm văn bản trong kho..." style="padding:5px 10px; font-size:12.5px; border:1.5px solid #cbd5e1; border-radius:7px; width:240px; max-width:100%;" />
+        <input type="text" id="vault-search-input" value="${escapeHtml(state.vaultSearch || '')}" oninput="onVaultSearchInput(this.value)" placeholder="🔍 Tìm văn bản trong kho..." style="padding:5px 10px; font-size:12.5px; border:1.5px solid #cbd5e1; border-radius:7px; width:240px; max-width:100%;" />
       </div>
 
       <!-- Bảng danh sách kho văn bản -->
@@ -42408,34 +42408,54 @@ function renderAdminVaultDocsSection(vaultDocs) {
               <th style="width:165px; text-align:center; padding:8px;">Thao tác</th>
             </tr>
           </thead>
-          <tbody>
-            ${filtered.length === 0 ? `
-              <tr><td colspan="7" style="text-align:center; padding:28px; color:#64748b;">Kho văn bản chưa có tệp nào phù hợp. Hãy kéo thả tệp vào khung phía trên!</td></tr>
-            ` : filtered.map((d, idx) => `
-              <tr style="border-bottom:1px solid #f1f5f9;">
-                <td style="text-align:center; font-weight:700; color:#64748b;">${idx + 1}</td>
-                <td><span style="background:#f5f3ff; color:#6d28d9; border:1px solid #ddd6fe; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:700;">📁 ${escapeHtml(d.folder || 'Chung')}</span></td>
-                <td style="font-weight:700; color:#0f172a; word-break:break-word;">
-                  <div>📄 ${escapeHtml(d.title || d.file_name || 'Văn bản')}</div>
-                  ${d.file_name && d.title && d.file_name !== d.title ? `<div style="font-size:11px; color:#64748b; font-weight:500; margin-top:2px;">📎 ${escapeHtml(d.file_name)}</div>` : ''}
-                </td>
-                <td style="text-align:center; font-weight:700; color:${d.doc_date ? '#0369a1' : '#94a3b8'}; font-size:12px; white-space:nowrap;">${d.doc_date ? escapeHtml(formatDateVN(d.doc_date)) : '—'}</td>
-                <td style="text-align:center; color:#64748b; font-size:11.5px;">${d.file_size ? formatBytes(d.file_size) : '—'}</td>
-                <td style="text-align:center; color:#64748b; font-size:11.5px; white-space:nowrap;">${escapeHtml(formatDateVN(String(d.created_at || '').slice(0, 10)))}</td>
-                <td style="text-align:center; white-space:nowrap;">
-                  <button type="button" onclick="openFileInlinePreviewModal('${escapeHtml(d.file_url)}', '${escapeHtml(d.file_name || d.title)}')" class="btn btn-sm" style="background:#e0f2fe; color:#0369a1; border:none; padding:3px 7px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer;">👁️ Xem</button>
-                  <a href="${escapeHtml(d.download_url || d.file_url)}" target="_blank" rel="noopener" class="btn btn-sm" style="background:#dcfce7; color:#15803d; border:none; padding:3px 7px; border-radius:5px; font-size:11px; font-weight:700; text-decoration:none;">📥 Tải</a>
-                  <button type="button" onclick="renameAdminVaultDoc('${escapeHtml(d.id)}')" style="border:1px solid #cbd5e1; background:#fff; border-radius:5px; padding:2px 6px; cursor:pointer;" title="Đổi tên / Chuyển thư mục">✏️</button>
-                  <button type="button" onclick="deleteAdminVaultDoc('${escapeHtml(d.id)}')" style="border:1px solid #fecaca; background:#fff1f2; color:#dc2626; border-radius:5px; padding:2px 6px; cursor:pointer;" title="Xóa khỏi kho">🗑️</button>
-                </td>
-              </tr>
-            `).join('')}
+          <tbody id="vault-docs-tbody">
+            ${_renderAdminVaultRowsHtml(filtered)}
           </tbody>
         </table>
       </div>
     </div>
   `;
 }
+
+function _renderAdminVaultRowsHtml(filtered) {
+  if (!Array.isArray(filtered) || filtered.length === 0) {
+    return '<tr><td colspan="7" style="text-align:center; padding:28px; color:#64748b;">Kho văn bản chưa có tệp nào phù hợp. Hãy kéo thả tệp vào khung phía trên!</td></tr>';
+  }
+  return filtered.map((d, idx) => `
+    <tr style="border-bottom:1px solid #f1f5f9;">
+      <td style="text-align:center; font-weight:700; color:#64748b;">${idx + 1}</td>
+      <td><span style="background:#f5f3ff; color:#6d28d9; border:1px solid #ddd6fe; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:700;">📁 ${escapeHtml(d.folder || 'Chung')}</span></td>
+      <td style="font-weight:700; color:#0f172a; word-break:break-word;">
+        <div>📄 ${escapeHtml(d.title || d.file_name || 'Văn bản')}</div>
+        ${d.file_name && d.title && d.file_name !== d.title ? `<div style="font-size:11px; color:#64748b; font-weight:500; margin-top:2px;">📎 ${escapeHtml(d.file_name)}</div>` : ''}
+      </td>
+      <td style="text-align:center; font-weight:700; color:${d.doc_date ? '#0369a1' : '#94a3b8'}; font-size:12px; white-space:nowrap;">${d.doc_date ? escapeHtml(formatDateVN(d.doc_date)) : '—'}</td>
+      <td style="text-align:center; color:#64748b; font-size:11.5px;">${d.file_size ? formatBytes(d.file_size) : '—'}</td>
+      <td style="text-align:center; color:#64748b; font-size:11.5px; white-space:nowrap;">${escapeHtml(formatDateVN(String(d.created_at || '').slice(0, 10)))}</td>
+      <td style="text-align:center; white-space:nowrap;">
+        <button type="button" onclick="openFileInlinePreviewModal('${escapeHtml(d.file_url)}', '${escapeHtml(d.file_name || d.title)}')" class="btn btn-sm" style="background:#e0f2fe; color:#0369a1; border:none; padding:3px 7px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer;">👁️ Xem</button>
+        <a href="${escapeHtml(d.download_url || d.file_url)}" target="_blank" rel="noopener" class="btn btn-sm" style="background:#dcfce7; color:#15803d; border:none; padding:3px 7px; border-radius:5px; font-size:11px; font-weight:700; text-decoration:none;">📥 Tải</a>
+        <button type="button" onclick="renameAdminVaultDoc('${escapeHtml(d.id)}')" style="border:1px solid #cbd5e1; background:#fff; border-radius:5px; padding:2px 6px; cursor:pointer;" title="Đổi tên / Chuyển thư mục">✏️</button>
+        <button type="button" onclick="deleteAdminVaultDoc('${escapeHtml(d.id)}')" style="border:1px solid #fecaca; background:#fff1f2; color:#dc2626; border-radius:5px; padding:2px 6px; cursor:pointer;" title="Xóa khỏi kho">🗑️</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+window.onVaultSearchInput = function (val) {
+  state.vaultSearch = val || '';
+  const tbody = document.getElementById('vault-docs-tbody');
+  if (!tbody) return;
+  const folderFilter = state.vaultFolderFilter || 'all';
+  const searchQ = state.vaultSearch.trim().toLowerCase();
+  const vaultDocs = (state.adminVaultDocs || []).slice();
+  const filtered = vaultDocs.filter(d => {
+    if (folderFilter !== 'all' && (d.folder || 'Chung') !== folderFilter) return false;
+    if (searchQ && !((d.title || '') + ' ' + (d.file_name || '') + ' ' + (d.folder || '') + ' ' + (d.doc_date || '')).toLowerCase().includes(searchQ)) return false;
+    return true;
+  });
+  tbody.innerHTML = _renderAdminVaultRowsHtml(filtered);
+};
 
 window.onVaultDropFiles = function (e) {
   e.preventDefault();
