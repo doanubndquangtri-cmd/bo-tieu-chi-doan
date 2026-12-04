@@ -250,7 +250,6 @@ function processSingleRow_(sheet, rowIdx, linkVal, skipDupRefresh) {
     const postDateText = (rawPostDate && rawPostDate !== "(Không ghi trong đoạn đầu)") ? rawPostDate : "";
     const postDateDmy = _normalizeDateToDmy_(postDateText);
     const targetDateDmy = getTargetLaunchDateDmy_();
-    const isMissingLaunchDate = !postDateDmy;
     const isWrongLaunchDate = Boolean(postDateDmy && targetDateDmy && postDateDmy !== targetDateDmy);
     const visibilityText = postDateText ? `${rawVisibility}\n🕒 ${postDateText}` : `${rawVisibility}\n🕒 Chưa rõ ngày`;
     const excludedKws = getExcludedAccountKeywords_();
@@ -260,9 +259,6 @@ function processSingleRow_(sheet, rowIdx, linkVal, skipDupRefresh) {
     if (matchedExcluded) {
       isFinalValid = false;
       resultText = "❌ Không hợp lệ (Dùng lại link bài gốc)";
-    } else if (isMissingLaunchDate) {
-      isFinalValid = false;
-      resultText = "❌ Không hợp lệ (Chưa rõ ngày đăng bài)";
     } else if (isWrongLaunchDate) {
       isFinalValid = false;
       resultText = `❌ Không hợp lệ (Sai ngày phát động: ${postDateDmy} ≠ ${targetDateDmy})`;
