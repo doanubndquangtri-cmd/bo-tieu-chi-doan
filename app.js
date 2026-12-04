@@ -1931,7 +1931,8 @@ function mutateCloudDB(mutatorFn, commitMsg = 'Update data') {
   }
   const task = async () => {
     state.isSyncing = true;
-    for (let attempt = 0; attempt < 6; attempt++) {
+    const maxAttempts = 8;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       try {
         const { sha, db } = await fetchCloudDB(true);
         if (!Array.isArray(db.written_reports)) db.written_reports = state.writtenReports || [];
@@ -1961,9 +1962,12 @@ function mutateCloudDB(mutatorFn, commitMsg = 'Update data') {
           }),
         });
 
-        if (res.status === 409 && attempt < 5) {
-          // Xung đột đồng thời -> đợi giãn cách và thử lại với SHA mới nhất
-          await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+        if ((res.status === 409 || res.status === 422 || res.status === 500 || res.status === 502 || res.status === 503 || res.status === 504) && attempt < maxAttempts - 1) {
+          // Xung đột SHA hoặc mạng nghẽn -> xóa cache SHA & đợi giãn cách ngẫu nhiên rồi thử lại
+          window._cloudTreeEtag = null;
+          window._cloudCommitEtag = null;
+          window._cloudRawEtag = null;
+          await new Promise((r) => setTimeout(r, 300 * (attempt + 1) + Math.floor(Math.random() * 250)));
           continue;
         }
 
@@ -1988,11 +1992,11 @@ function mutateCloudDB(mutatorFn, commitMsg = 'Update data') {
         state.isSyncing = false;
         return { ok: true, result, db };
       } catch (err) {
-        if (attempt === 5) {
+        if (attempt === maxAttempts - 1) {
           state.isSyncing = false;
           return { ok: false, error: err.message };
         }
-        await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+        await new Promise((r) => setTimeout(r, 350 * (attempt + 1) + Math.floor(Math.random() * 200)));
       }
     }
     state.isSyncing = false;
@@ -18909,21 +18913,7 @@ window.openNotificationDetail = async function(notifId) {
 
   renderApp();
 
-  mutateCloudDB(db => {
-    db.notifications = db.notifications || [];
-    const item = db.notifications.find(n => n.id === notifId);
-    if (item) {
-      if (isAdminUser) {
-        item.read = true;
-      } else {
-        item.read_by_unit = true;
-        item.read_by_units = Array.isArray(item.read_by_units) ? item.read_by_units : [];
-        if (uId && !item.read_by_units.includes(uId)) {
-          item.read_by_units.push(uId);
-        }
-      }
-    }
-  }, 'Mark notification read');
+  // Trạng thái đã đọc thông báo lưu cục bộ theo máy (localStorage) để tránh ghi đè cloud_db.json gây xung đột hàng loạt khi nhiều đơn vị cùng online
 
   // Điều hướng xem chi tiết theo loại thông báo
   if (notif.type === 'marquee_announcement') {
@@ -37595,6 +37585,36 @@ async function uploadGalleryVideoToCloud(file) {
   return `https://raw.githubusercontent.com/${CLOUD_OWNER}/${CLOUD_REPO}/${CLOUD_BRANCH}/${filePath}`;
 }
 
+async function uploadGalleryImageDataUrlToCloud(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return dataUrl;
+  try {
+    const token = _getCloudToken();
+    const mimeMatch = dataUrl.match(/^data:image\/([a-z0-9+]+);base64,/i);
+    const ext = mimeMatch ? mimeMatch[1].replace('jpeg', 'jpg').toLowerCase() : 'jpg';
+    const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+    const fileName = `img_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    const filePath = `gallery_media/${fileName}`;
+    const putUrl = `https://api.github.com/repos/${CLOUD_OWNER}/${CLOUD_REPO}/contents/${filePath}`;
+    const res = await fetch(putUrl, {
+      method: 'PUT',
+      headers: {
+        Authorization: `token ${token}`,
+        Accept: 'application/vnd.github.v3+json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: `Upload gallery image ${fileName}`,
+        content: b64,
+        branch: CLOUD_BRANCH,
+      }),
+    });
+    if (!res.ok) return dataUrl;
+    return `https://cdn.jsdelivr.net/gh/${CLOUD_OWNER}/${CLOUD_REPO}@${CLOUD_BRANCH}/${filePath}`;
+  } catch (_) {
+    return dataUrl;
+  }
+}
+
 window.renderGalleryUploadPreviews = function () {
   const previewBox = document.getElementById('gallery-upload-preview');
   const fileNameEl = document.getElementById('gallery-upload-file-name');
@@ -38091,10 +38111,14 @@ window.submitAddGalleryPhoto = async function () {
   // BƯỚC 2: Nén ảnh song song + Tải video lên thư mục riêng gallery_media/ (không làm phình cloud_db.json)
   try {
     const isBatch = files.length > 1;
-    const [compressedList, uploadedVideoUrl] = await Promise.all([
+    const [rawCompressedList, uploadedVideoUrl] = await Promise.all([
       files.length ? Promise.all(files.map(f => compressGalleryImageFast(f, isBatch))) : Promise.resolve([]),
       videoFile ? uploadGalleryVideoToCloud(videoFile) : Promise.resolve(pastedVideoUrl || ''),
     ]);
+    // Tách ảnh Bản Tin ra thư mục riêng gallery_media/ để cloud_db.json luôn siêu nhẹ (<1MB)
+    const compressedList = rawCompressedList.length
+      ? await Promise.all(rawCompressedList.map(d => uploadGalleryImageDataUrlToCloud(d)))
+      : [];
 
     const finalPost = {
       id: postId,
@@ -42323,11 +42347,40 @@ window.openAdminAuditLogModal = function () {
 };
 
 window.optimizeCloudDbSize = async function () {
-  if (!confirm('Dọn dẹp các thông báo cũ (>120 bản ghi) và nhật ký thừa để giúp Cloud DB tải siêu nhanh 0ms? (Toàn bộ điểm số, tiêu chí, bài nộp, lịch sử Lan Tỏa được giữ nguyên 100%)')) {
+  if (!confirm('Tối ưu & thu gọn Cloud DB (tách ảnh Bản Tin sang thư mục riêng gallery_media/ và dọn thông báo cũ) để giảm dung lượng từ ~6.3MB xuống dưới 1MB? (Toàn bộ ảnh, bài đăng, điểm số, tiêu chí được giữ nguyên 100%)')) {
     return;
   }
+  if (typeof showToast === 'function') showToast('⏳ Đang tách ảnh Bản Tin sang thư mục riêng & tối ưu Cloud DB...', 'info');
   let removedNotifs = 0;
-  await mutateCloudDB(db => {
+  let migratedImgs = 0;
+
+  await mutateCloudDB(async db => {
+    if (Array.isArray(db.photo_gallery)) {
+      for (const p of db.photo_gallery) {
+        if (!p) continue;
+        if (typeof p.src === 'string' && p.src.startsWith('data:image/')) {
+          const url = await uploadGalleryImageDataUrlToCloud(p.src);
+          if (url && !url.startsWith('data:')) {
+            p.src = url;
+            migratedImgs++;
+          }
+        }
+        if (Array.isArray(p.images)) {
+          for (let i = 0; i < p.images.length; i++) {
+            if (typeof p.images[i] === 'string' && p.images[i].startsWith('data:image/')) {
+              const url = await uploadGalleryImageDataUrlToCloud(p.images[i]);
+              if (url && !url.startsWith('data:')) {
+                p.images[i] = url;
+                migratedImgs++;
+              }
+            }
+          }
+          if (p.images[0] && !String(p.src || '').startsWith('http')) {
+            p.src = p.images[0];
+          }
+        }
+      }
+    }
     if (Array.isArray(db.notifications) && db.notifications.length > 80) {
       removedNotifs = db.notifications.length - 80;
       db.notifications = db.notifications.slice(0, 80);
@@ -42335,9 +42388,10 @@ window.optimizeCloudDbSize = async function () {
     if (Array.isArray(db.audit_logs) && db.audit_logs.length > 60) {
       db.audit_logs = db.audit_logs.slice(0, 60);
     }
-    recordAdminAuditLog(db, 'Tối ưu Cloud DB', `Đã gọn ${removedNotifs} thông báo cũ.`);
-  }, 'Optimize Cloud DB size');
-  if (typeof showToast === 'function') showToast(`🧹 Đã tối ưu Cloud DB (dọn ${removedNotifs} thông báo cũ)!`, 'success');
+    recordAdminAuditLog(db, 'Tối ưu Cloud DB', `Đã tách ${migratedImgs} ảnh Bản Tin sang CDN & dọn ${removedNotifs} thông báo cũ.`);
+  }, 'Optimize Cloud DB size and offload gallery images');
+  if (typeof showToast === 'function') showToast(`🧹 Đã tối ưu xong: tách ${migratedImgs} ảnh ra ngoài & dọn ${removedNotifs} thông báo cũ!`, 'success');
+  renderApp();
 };
 
 /* ==========================================================================

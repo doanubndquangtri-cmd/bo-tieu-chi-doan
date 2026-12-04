@@ -313,3 +313,7 @@
            - Cập nhật `getRankings()` trong `app.js`: tính tổng điểm `starScore` thuộc nhóm `Bộ tiêu chí sao (*)` cho từng cơ sở Đoàn; sắp xếp theo `(b.starScore - a.starScore) || (b.total - a.total) || (a.unit.display_order - b.unit.display_order)`.
          - **34. Sửa lỗi ô tìm kiếm trong `🗄️ Kho văn bản Đoàn UBND tỉnh` bị mất con trỏ khi gõ (02/12/2026)**:
            - Thay `oninput="...; renderApp();"` bằng `onVaultSearchInput(this.value)` chỉ cập nhật trực tiếp `#vault-docs-tbody` qua `_renderAdminVaultRowsHtml(filtered)`, giữ nguyên 100% con trỏ nhập liệu và bộ gõ tiếng Việt ngay cả khi kho có 435+ văn bản.
+         - **35. Tối ưu triệt để Cloud DB (`Lựa chọn 3`): Chống xung đột SHA, bỏ ghi đè khi đọc thông báo & tách ảnh Bản Tin ra `gallery_media/` (04/12/2026)**:
+           - Trong `mutateCloudDB`, nâng lên `8` lần thử lại thông minh khi gặp `409/422/500/502/503/504` kèm xóa ETag cũ và giãn cách ngẫu nhiên.
+           - Loại bỏ việc gọi `mutateCloudDB` mỗi khi người dùng bấm xem thông báo (`Mark notification read`), chỉ lưu `localStorage` theo từng máy để triệt tiêu xung đột ghi đồng thời.
+           - Tách ảnh Bản Tin & Ảnh sang thư mục `gallery_media/` qua `uploadGalleryImageDataUrlToCloud` (trả về URL CDN `cdn.jsdelivr.net`) cho cả bài đăng mới lẫn nút `🧹 Tối ưu dung lượng Cloud DB` (thu gọn `cloud_db.json` từ `6.28 MB` xuống dưới `1 MB`).
