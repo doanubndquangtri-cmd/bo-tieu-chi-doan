@@ -192,7 +192,7 @@ function refreshDuplicateAccountsInColE_(sheet) {
     } else {
       if (key) seenKeys.add(key);
       if (colG === "❌ Không hợp lệ (Trùng tài khoản)" || colG === "❌ Không hợp lệ (Dùng lại link bài gốc)") {
-        if (colF === "Công khai") {
+        if (colF.indexOf("Công khai") === 0) {
           cellG.setValue("✅ Hợp lệ")
                .setBackground("#dcfce7").setFontColor("#15803d").setFontWeight("bold");
         }
@@ -220,7 +220,9 @@ function processSingleRow_(sheet, rowIdx, linkVal, skipDupRefresh) {
     const accountText = data.account_id && rawAccountName && rawAccountName !== "(Không xác định)"
       ? `${rawAccountName} (ID: ${data.account_id})`
       : (rawAccountName || "(Không xác định)");
-    const visibilityText = data.visibility || "Không rõ";
+    const rawVisibility = data.visibility || "Không rõ";
+    const postDateText = (data.post_date || "").toString().trim();
+    const visibilityText = postDateText ? `${rawVisibility}\n🕒 ${postDateText}` : rawVisibility;
     const excludedKws = getExcludedAccountKeywords_();
     const matchedExcluded = excludedKws.find(kw => accountText.toLowerCase().includes(kw));
     let isFinalValid = Boolean(data.is_valid);
@@ -300,12 +302,20 @@ function buildSheetJsonPayload_() {
       if (currentUnit && (colB || colD || colC)) {
         currentUnit.endRow = rowIdx;
         currentUnit.maxSlots += 1;
+        let visibilityClean = colF;
+        let postDateStr = "";
+        const timeMarkerIdx = colF.indexOf("🕒");
+        if (timeMarkerIdx !== -1) {
+          visibilityClean = colF.slice(0, timeMarkerIdx).trim();
+          postDateStr = colF.slice(timeMarkerIdx + "🕒".length).trim();
+        }
         const slotObj = {
           rowIdx: rowIdx,
           slotNo: colB || String(currentUnit.maxSlots),
           url: colD,
           accountName: colE,
-          visibility: colF,
+          visibility: visibilityClean,
+          postDate: postDateStr,
           resultText: colG,
           linkScore: colH !== "" && colH !== null && colH !== undefined ? colH : "",
           isValid: colG.startsWith("✅")

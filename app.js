@@ -39986,6 +39986,44 @@ function renderFbSheetHubTab() {
   const mySheetUnit = isUnit ? _matchSheetUnitToUser(units, state.user.unit_name) : null;
   const showUnitSelfView = isUnit && state.fbSheetViewMode !== 'all';
 
+  const _fbRefDate = (() => {
+    const rawStart = linkedCrit && linkedCrit.start_date ? String(linkedCrit.start_date).trim() : '';
+    if (/^\d{4}-\d{2}-\d{2}/.test(rawStart)) return rawStart.slice(0, 10);
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  })();
+
+  const _renderFbVisibilityHtml = (lk, compact) => {
+    let visText = (lk && lk.visibility ? String(lk.visibility) : '').trim();
+    let postDate = (lk && lk.postDate ? String(lk.postDate) : '').trim();
+    const markerIdx = visText.indexOf('🕒');
+    if (markerIdx !== -1) {
+      if (!postDate) postDate = visText.slice(markerIdx + '🕒'.length).trim();
+      visText = visText.slice(0, markerIdx).trim();
+    }
+    let isOldPost = false;
+    if (postDate) {
+      const lower = postDate.toLowerCase();
+      const dmy = postDate.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+      const ymd = postDate.match(/(\d{4})-(\d{2})-(\d{2})/);
+      let isoFound = '';
+      if (ymd) isoFound = `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
+      else if (dmy) isoFound = `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+      if (isoFound && isoFound < _fbRefDate) isOldPost = true;
+      else if (/\b(hôm qua|ngày|tuần|tháng|năm)\b/.test(lower)) isOldPost = true;
+    }
+    const isPublic = visText === 'Công khai';
+    const visBadge = `<span style="display:inline-block; padding:${compact ? '2px 7px' : '3px 9px'}; border-radius:10px; font-size:${compact ? '11px' : '11.5px'}; font-weight:700; background:${isPublic ? '#dcfce7' : '#fef3c7'}; color:${isPublic ? '#15803d' : '#b45309'};">${escapeHtml(visText || 'Chờ quét')}</span>`;
+    if (!postDate) return visBadge;
+    const timeBg = isOldPost ? '#fef2f2' : '#f0f9ff';
+    const timeBorder = isOldPost ? '#fca5a5' : '#bae6fd';
+    const timeColor = isOldPost ? '#b91c1c' : '#0369a1';
+    return `${visBadge}<div style="margin-top:4px;"><span style="display:inline-block; padding:2px 6px; border-radius:6px; font-size:10.5px; font-weight:700; background:${timeBg}; color:${timeColor}; border:1px solid ${timeBorder}; line-height:1.3;" title="${isOldPost ? 'Cảnh báo: Thời gian đăng/chia sẻ có dấu hiệu cũ hơn ngày phát động' : 'Thời gian đăng / chia sẻ bài viết'}">🕒 ${escapeHtml(postDate)}${isOldPost ? ' ⚠️ Bài cũ' : ''}</span></div>`;
+  };
+
   return `
     <div class="panel" style="${isMobile ? 'display:flex; flex-direction:column; margin-bottom:14px; border-radius:10px; overflow:visible;' : 'display:flex; flex-direction:column; flex:1 1 auto; height:calc(100vh - 128px); min-height:540px; margin-bottom:2px; border-radius:10px; overflow:hidden;'} border:1px solid #cbd5e1; box-shadow:0 4px 16px rgba(15,23,42,0.06);">
       <!-- Header -->
@@ -40193,7 +40231,7 @@ function renderFbSheetHubTab() {
                             </td>
                             <td style="font-weight:700; color:#0f172a; border-right:1px solid #e2e8f0; padding:7px 10px;">${escapeHtml(lk.accountName || '—')}</td>
                             <td style="text-align:center; border-right:1px solid #e2e8f0; padding:7px 6px;">
-                              <span style="display:inline-block; padding:3px 9px; border-radius:12px; font-size:11.5px; font-weight:700; background:${lk.visibility === 'Công khai' ? '#dcfce7' : '#fef3c7'}; color:${lk.visibility === 'Công khai' ? '#15803d' : '#b45309'};">${escapeHtml(lk.visibility || 'Chờ quét')}</span>
+                              ${_renderFbVisibilityHtml(lk, false)}
                             </td>
                             <td style="text-align:center; border-right:1px solid #e2e8f0; padding:7px 8px;">
                               <span style="display:inline-block; padding:4px 10px; border-radius:8px; font-size:12px; font-weight:700; background:${lk.isValid ? '#dcfce7' : '#fee2e2'}; color:${lk.isValid ? '#15803d' : '#b91c1c'};">${escapeHtml(lk.resultText || 'Chưa kiểm tra')}</span>
@@ -40331,6 +40369,7 @@ function renderFbSheetHubTab() {
                                       <span style="font-size:11px; font-weight:700; color:${lk.isValid ? '#15803d' : '#b91c1c'};">${escapeHtml(lk.resultText || 'Chờ quét')}</span>
                                     </div>
                                     <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener" style="display:block; margin-top:3px; color:#0284c7; word-break:break-all; font-size:11.5px;">${escapeHtml(lk.url)}</a>
+                                    <div style="margin-top:4px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">${_renderFbVisibilityHtml(lk, true)}</div>
                                   </div>
                                 `).join('')}
                               </div>
@@ -40397,7 +40436,7 @@ function renderFbSheetHubTab() {
                                   </td>
                                   <td style="font-weight:700; color:#0f172a; border-right:1px solid #e2e8f0; padding:6px 8px;">${escapeHtml(lk.accountName || '—')}</td>
                                   <td style="text-align:center; border-right:1px solid #e2e8f0; padding:6px 6px;">
-                                    <span style="display:inline-block; padding:2px 7px; border-radius:10px; font-size:11px; font-weight:700; background:${lk.visibility === 'Công khai' ? '#dcfce7' : '#fef3c7'}; color:${lk.visibility === 'Công khai' ? '#15803d' : '#b45309'};">${escapeHtml(lk.visibility || 'Chờ quét')}</span>
+                                    ${_renderFbVisibilityHtml(lk, true)}
                                   </td>
                                   <td style="text-align:center; border-right:1px solid #e2e8f0; padding:6px 6px;">
                                     <span style="display:inline-block; padding:3px 8px; border-radius:6px; font-size:11.5px; font-weight:700; background:${lk.isValid ? '#dcfce7' : '#fee2e2'}; color:${lk.isValid ? '#15803d' : '#b91c1c'};">${escapeHtml(lk.resultText || 'Chưa quét')}</span>
