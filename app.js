@@ -40032,13 +40032,17 @@ function renderFbSheetHubTab() {
     const isPublic = visText === 'Công khai';
     const visBadge = `<span style="display:inline-block; padding:${compact ? '2px 7px' : '3px 9px'}; border-radius:10px; font-size:${compact ? '11px' : '11.5px'}; font-weight:700; background:${isPublic ? '#dcfce7' : '#fef3c7'}; color:${isPublic ? '#15803d' : '#b45309'};">${escapeHtml(visText || 'Chờ quét')}</span>`;
     if (!postDate) return visBadge;
-    const timeBg = isWrongDate ? '#fef2f2' : (isRightDate ? '#ecfdf5' : '#fffbeb');
-    const timeBorder = isWrongDate ? '#fca5a5' : (isRightDate ? '#86efac' : '#fde68a');
-    const timeColor = isWrongDate ? '#b91c1c' : (isRightDate ? '#15803d' : '#b45309');
-    const dateSuffix = isWrongDate ? ' ❌ Sai ngày' : (isRightDate ? ' ✅ Đúng ngày' : '');
+    const isMissingDate = (postDate === 'Chưa rõ ngày');
+    const isFailDate = isWrongDate || isMissingDate;
+    const timeBg = isFailDate ? '#fef2f2' : (isRightDate ? '#ecfdf5' : '#fffbeb');
+    const timeBorder = isFailDate ? '#fca5a5' : (isRightDate ? '#86efac' : '#fde68a');
+    const timeColor = isFailDate ? '#b91c1c' : (isRightDate ? '#15803d' : '#b45309');
+    const dateSuffix = isWrongDate ? ' ❌ Sai ngày' : (isMissingDate ? ' ❌ Không hợp lệ' : (isRightDate ? ' ✅ Đúng ngày' : ''));
     const titleAttr = isWrongDate
       ? `Không hợp lệ: Ngày đăng bài không trùng ngày phát động (${_fbRefDate})`
-      : (isRightDate ? 'Hợp lệ: Trùng ngày phát động' : 'Thời gian đăng / chia sẻ bài viết');
+      : (isMissingDate
+        ? `Không hợp lệ: Facebook không công khai ngày đăng để đối chiếu ngày phát động (${_fbRefDate})`
+        : (isRightDate ? 'Hợp lệ: Trùng ngày phát động' : 'Thời gian đăng / chia sẻ bài viết'));
     return `${visBadge}<div style="margin-top:4px;"><span style="display:inline-block; padding:2px 6px; border-radius:6px; font-size:10.5px; font-weight:700; background:${timeBg}; color:${timeColor}; border:1px solid ${timeBorder}; line-height:1.3;" title="${escapeHtml(titleAttr)}">🕒 ${escapeHtml(postDate)}${dateSuffix}</span></div>`;
   };
 
