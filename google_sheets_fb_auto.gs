@@ -59,6 +59,31 @@ function getExcludedAccountKeywords_() {
   return raw.split(/[,;\n]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
 }
 
+const PROP_KEY_TARGET_LAUNCH_DATE = "FB_TARGET_LAUNCH_DATE";
+
+function _normalizeDateToDmy_(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (ymd) return `${ymd[3]}/${ymd[2]}/${ymd[1]}`;
+  const dmy = s.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (dmy) return `${dmy[1].padStart(2, "0")}/${dmy[2].padStart(2, "0")}/${dmy[3]}`;
+  return "";
+}
+
+function setTargetLaunchDate_(raw) {
+  const dmy = _normalizeDateToDmy_(raw);
+  const props = PropertiesService.getDocumentProperties();
+  if (dmy) props.setProperty(PROP_KEY_TARGET_LAUNCH_DATE, dmy);
+  else props.deleteProperty(PROP_KEY_TARGET_LAUNCH_DATE);
+}
+
+function getTargetLaunchDateDmy_() {
+  const saved = PropertiesService.getDocumentProperties().getProperty(PROP_KEY_TARGET_LAUNCH_DATE) || "";
+  if (saved) return saved;
+  return Utilities.formatDate(new Date(), "Asia/Ho_Chi_Minh", "dd/MM/yyyy");
+}
+
 function enableAutoScanTrigger() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   ScriptApp.getProjectTriggers().forEach(t => {
@@ -221,8 +246,12 @@ function processSingleRow_(sheet, rowIdx, linkVal, skipDupRefresh) {
       ? `${rawAccountName} (ID: ${data.account_id})`
       : (rawAccountName || "(Không xác định)");
     const rawVisibility = data.visibility || "Không rõ";
-    const postDateText = (data.post_date || "").toString().trim();
-    const visibilityText = postDateText ? `${rawVisibility}\n🕒 ${postDateText}` : rawVisibility;
+    const rawPostDate = (data.post_date || "").toString().trim();
+    const postDateText = (rawPostDate && rawPostDate !== "(Không ghi trong đoạn đầu)") ? rawPostDate : "";
+    const postDateDmy = _normalizeDateToDmy_(postDateText);
+    const targetDateDmy = getTargetLaunchDateDmy_();
+    const isWrongLaunchDate = Boolean(postDateDmy && targetDateDmy && postDateDmy !== targetDateDmy);
+    const visibilityText = postDateText ? `${rawVisibility}\n🕒 ${postDateText}` : `${rawVisibility}\n🕒 Chưa rõ ngày`;
     const excludedKws = getExcludedAccountKeywords_();
     const matchedExcluded = excludedKws.find(kw => accountText.toLowerCase().includes(kw));
     let isFinalValid = Boolean(data.is_valid);
@@ -230,6 +259,9 @@ function processSingleRow_(sheet, rowIdx, linkVal, skipDupRefresh) {
     if (matchedExcluded) {
       isFinalValid = false;
       resultText = "❌ Không hợp lệ (Dùng lại link bài gốc)";
+    } else if (isWrongLaunchDate) {
+      isFinalValid = false;
+      resultText = `❌ Không hợp lệ (Sai ngày phát động: ${postDateDmy} ≠ ${targetDateDmy})`;
     } else if (isFinalValid) {
       resultText = "✅ Hợp lệ";
     } else {
@@ -359,6 +391,9 @@ function doPost(e) {
     const rawBody = e && e.postData && e.postData.contents ? e.postData.contents : "{}";
     const body = JSON.parse(rawBody);
     const action = body.action || "get";
+    if (body && body.targetDate) {
+      setTargetLaunchDate_(body.targetDate);
+    }
     const sheet = getMainSheet_();
 
     if (action === "submit_links") {

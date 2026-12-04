@@ -39717,9 +39717,17 @@ async function _postFbSheetAction(payloadObj, loadingMsg) {
   renderApp();
 
   try {
+    const linkedCritId = (state.settings && state.settings.fb_sheet_active_criterion_id) ? String(state.settings.fb_sheet_active_criterion_id) : '';
+    const linkedCrit = linkedCritId ? (state.criteria || []).find(c => String(c.id) === linkedCritId) : null;
+    const now = new Date();
+    const fallbackToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const targetDate = (linkedCrit && linkedCrit.start_date && /^\d{4}-\d{2}-\d{2}/.test(String(linkedCrit.start_date).trim()))
+      ? String(linkedCrit.start_date).trim().slice(0, 10)
+      : fallbackToday;
+    const reqBody = Object.assign({}, payloadObj || {}, { targetDate: (payloadObj && payloadObj.targetDate) || targetDate });
     const res = await fetch(url, {
       method: 'POST',
-      body: JSON.stringify(payloadObj)
+      body: JSON.stringify(reqBody)
     });
     const json = await res.json();
     if (json && json.ok) {
@@ -40004,24 +40012,34 @@ function renderFbSheetHubTab() {
       if (!postDate) postDate = visText.slice(markerIdx + '🕒'.length).trim();
       visText = visText.slice(0, markerIdx).trim();
     }
-    let isOldPost = false;
-    if (postDate) {
+    if (postDate === '(Không ghi trong đoạn đầu)') postDate = 'Chưa rõ ngày';
+    let isWrongDate = false;
+    let isRightDate = false;
+    if (postDate && postDate !== 'Chưa rõ ngày') {
       const lower = postDate.toLowerCase();
       const dmy = postDate.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
       const ymd = postDate.match(/(\d{4})-(\d{2})-(\d{2})/);
       let isoFound = '';
       if (ymd) isoFound = `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
       else if (dmy) isoFound = `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
-      if (isoFound && isoFound < _fbRefDate) isOldPost = true;
-      else if (/\b(hôm qua|ngày|tuần|tháng|năm)\b/.test(lower)) isOldPost = true;
+      if (isoFound) {
+        if (isoFound === _fbRefDate) isRightDate = true;
+        else isWrongDate = true;
+      } else if (/\b(hôm qua|ngày|tuần|tháng|năm)\b/.test(lower)) {
+        isWrongDate = true;
+      }
     }
     const isPublic = visText === 'Công khai';
     const visBadge = `<span style="display:inline-block; padding:${compact ? '2px 7px' : '3px 9px'}; border-radius:10px; font-size:${compact ? '11px' : '11.5px'}; font-weight:700; background:${isPublic ? '#dcfce7' : '#fef3c7'}; color:${isPublic ? '#15803d' : '#b45309'};">${escapeHtml(visText || 'Chờ quét')}</span>`;
     if (!postDate) return visBadge;
-    const timeBg = isOldPost ? '#fef2f2' : '#f0f9ff';
-    const timeBorder = isOldPost ? '#fca5a5' : '#bae6fd';
-    const timeColor = isOldPost ? '#b91c1c' : '#0369a1';
-    return `${visBadge}<div style="margin-top:4px;"><span style="display:inline-block; padding:2px 6px; border-radius:6px; font-size:10.5px; font-weight:700; background:${timeBg}; color:${timeColor}; border:1px solid ${timeBorder}; line-height:1.3;" title="${isOldPost ? 'Cảnh báo: Thời gian đăng/chia sẻ có dấu hiệu cũ hơn ngày phát động' : 'Thời gian đăng / chia sẻ bài viết'}">🕒 ${escapeHtml(postDate)}${isOldPost ? ' ⚠️ Bài cũ' : ''}</span></div>`;
+    const timeBg = isWrongDate ? '#fef2f2' : (isRightDate ? '#ecfdf5' : '#fffbeb');
+    const timeBorder = isWrongDate ? '#fca5a5' : (isRightDate ? '#86efac' : '#fde68a');
+    const timeColor = isWrongDate ? '#b91c1c' : (isRightDate ? '#15803d' : '#b45309');
+    const dateSuffix = isWrongDate ? ' ❌ Sai ngày' : (isRightDate ? ' ✅ Đúng ngày' : '');
+    const titleAttr = isWrongDate
+      ? `Không hợp lệ: Ngày đăng bài không trùng ngày phát động (${_fbRefDate})`
+      : (isRightDate ? 'Hợp lệ: Trùng ngày phát động' : 'Thời gian đăng / chia sẻ bài viết');
+    return `${visBadge}<div style="margin-top:4px;"><span style="display:inline-block; padding:2px 6px; border-radius:6px; font-size:10.5px; font-weight:700; background:${timeBg}; color:${timeColor}; border:1px solid ${timeBorder}; line-height:1.3;" title="${escapeHtml(titleAttr)}">🕒 ${escapeHtml(postDate)}${dateSuffix}</span></div>`;
   };
 
   return `
