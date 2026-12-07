@@ -40327,7 +40327,15 @@ function renderFbSheetHubTab() {
                   ? `⏰ ${escapeHtml(linkedCrit.col_label || '')}: Đã hết hạn (${escapeHtml(linkedCrit.deadline_time || '17:00')} ${escapeHtml(linkedCrit.deadline || '')})`
                   : `🟢 Đang áp dụng cho ${escapeHtml(linkedCrit.col_label || '')} • Hạn ${escapeHtml(linkedCrit.deadline_time || '17:00')} ngày ${escapeHtml(linkedCrit.deadline || '')}`)}
             </span>
+            ${isAdmin ? `
+              <button type="button" onclick="openEditFbLaunchScheduleModal(${linkedCrit.id})" style="background:#fff; border:1px solid #0284c7; color:#0369a1; font-weight:700; font-size:11.5px; padding:3px 9px; border-radius:10px; cursor:pointer;" title="Chỉnh sửa ngày phát động, ngày/giờ hết hạn hoặc mở khóa lại mà không mất dữ liệu link/điểm">
+                🕒 Sửa ngày/giờ
+              </button>
+            ` : ''}
             ${isAdmin && linkedBoard && linkedBoard.finalized ? `
+              <button type="button" onclick="reopenLanToaBoard(${linkedCrit.id})" style="background:#fef3c7; border:1px solid #f59e0b; color:#92400e; font-weight:700; font-size:11.5px; padding:3px 9px; border-radius:10px; cursor:pointer;" title="Mở khóa lại đợt Lệnh lan tỏa này để cơ sở Đoàn nộp bổ sung tiếp (giữ nguyên toàn bộ link &amp; điểm hiện có)">
+                🔓 Mở khóa lại
+              </button>
               <input type="file" id="reimport-lt-excel-input" accept=".xlsx,.xls" style="display:none;" onchange="importLanToaScoresFromExcelFile(${linkedCrit.id}, this.files[0]); this.value='';" />
               <button type="button" onclick="document.getElementById('reimport-lt-excel-input').click()" style="background:#eff6ff; border:1px solid #93c5fd; color:#1d4ed8; font-weight:700; font-size:11.5px; padding:3px 9px; border-radius:10px; cursor:pointer;" title="Chọn file Excel Thu gọn 40 ĐV để nạp lại điểm vào ${escapeHtml(linkedCrit.col_label || '')}">
                 📥 Nạp điểm từ Excel
@@ -41273,6 +41281,119 @@ async function _generateAndUploadLanToaTwoFiles(opts) {
     }
   };
 }
+
+window.reopenLanToaBoard = async function (critId) {
+  const cId = String(critId || '');
+  if (!cId) return;
+  const res = await mutateCloudDB(db => {
+    db.lan_toa_boards = db.lan_toa_boards || {};
+    if (!db.lan_toa_boards[cId]) {
+      const c = (db.criteria || []).find(x => String(x.id) === cId);
+      db.lan_toa_boards[cId] = {
+        id: cId,
+        criterionId: Number(cId),
+        colLabel: c ? (c.col_label || '') : ('Cột ' + cId),
+        title: c ? (c.title || '') : '',
+        deadline: c ? (c.deadline || '') : '',
+        deadlineTime: c ? (c.deadline_time || '17:00') : '17:00',
+        finalized: false,
+        units: []
+      };
+    } else {
+      db.lan_toa_boards[cId].finalized = false;
+    }
+  }, `Admin reopen Lan Toa board #${cId}`);
+  if (res && res.ok) {
+    if (typeof showToast === 'function') showToast('🔓 Đã mở khóa lại đợt Lệnh lan tỏa — các đơn vị có thể nộp bổ sung bình thường!', 'success');
+    renderApp();
+  }
+};
+
+window.openEditFbLaunchScheduleModal = function (critId) {
+  const cId = String(critId || '');
+  const crit = (state.criteria || []).find(c => String(c.id) === cId);
+  if (!crit) return;
+  const board = (state.lanToaBoards || {})[cId] || null;
+  const modalRoot = document.getElementById('modal-root');
+  if (!modalRoot) return;
+  const todayIso = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
+  const curStart = (crit.start_date && /^\d{4}-\d{2}-\d{2}/.test(String(crit.start_date))) ? String(crit.start_date).slice(0, 10) : todayIso;
+  const curDeadline = (crit.deadline && /^\d{4}-\d{2}-\d{2}/.test(String(crit.deadline))) ? String(crit.deadline).slice(0, 10) : curStart;
+  const curTime = crit.deadline_time || (board && board.deadlineTime) || '17:00';
+  const isFinalized = Boolean(board && board.finalized);
+
+  modalRoot.innerHTML = `
+    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()" style="z-index:100000010;">
+      <div class="modal-box" style="max-width:440px; width:94%; padding:0; overflow:hidden; border-radius:12px;">
+        <div class="modal-header" style="background:linear-gradient(135deg,#059669,#0284c7); color:#fff; padding:12px 16px; display:flex; justify-content:space-between; align-items:center;">
+          <div style="font-weight:800; font-size:14.5px;">🕒 Sửa Ngày &amp; Giờ Lệnh Lan Tỏa (${escapeHtml(crit.col_label || '')})</div>
+          <button type="button" onclick="closeModal()" style="background:none; border:none; color:#fff; font-size:18px; cursor:pointer;">✕</button>
+        </div>
+        <div style="padding:15px 16px; display:flex; flex-direction:column; gap:12px; font-size:13px;">
+          <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:8px; padding:8px 10px; font-size:12px; color:#065f46; line-height:1.4;">
+            ✅ Toàn bộ <b>link đã nộp, kết quả quét và điểm số hiện có</b> được giữ nguyên 100%, chỉ cập nhật lại thời gian và trạng thái mở/khóa.
+          </div>
+          <div>
+            <label style="display:block; font-weight:700; color:#1e293b; margin-bottom:4px;">📅 Ngày phát động (dùng để đối chiếu ngày bài viết):</label>
+            <input type="date" id="fb-edit-start-date" value="${escapeHtml(curStart)}" style="width:100%; box-sizing:border-box; padding:8px 10px; border:1.5px solid #cbd5e1; border-radius:7px; font-size:13px;" />
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div>
+              <label style="display:block; font-weight:700; color:#1e293b; margin-bottom:4px;">⏳ Ngày hết hạn nộp link:</label>
+              <input type="date" id="fb-edit-deadline-date" value="${escapeHtml(curDeadline)}" style="width:100%; box-sizing:border-box; padding:8px 10px; border:1.5px solid #cbd5e1; border-radius:7px; font-size:13px;" />
+            </div>
+            <div>
+              <label style="display:block; font-weight:700; color:#1e293b; margin-bottom:4px;">⏰ Giờ hết hạn:</label>
+              <input type="time" id="fb-edit-deadline-time" value="${escapeHtml(curTime)}" style="width:100%; box-sizing:border-box; padding:8px 10px; border:1.5px solid #cbd5e1; border-radius:7px; font-size:13px;" />
+            </div>
+          </div>
+          <label style="display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; cursor:pointer; font-weight:700; color:#0f172a;">
+            <input type="checkbox" id="fb-edit-unlock-board" ${isFinalized ? 'checked' : ''} />
+            <span>🔓 Mở khóa lại cho cơ sở Đoàn tiếp tục nộp/bổ sung link</span>
+          </label>
+        </div>
+        <div style="padding:10px 16px; background:#f8fafc; border-top:1px solid #e2e8f0; display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-sm btn-outline" onclick="closeModal()">Hủy</button>
+          <button type="button" class="btn btn-sm btn-primary" onclick="saveFbLaunchScheduleEdit(${crit.id})" style="font-weight:700;">💾 Lưu thay đổi</button>
+        </div>
+      </div>
+    </div>
+  `;
+};
+
+window.saveFbLaunchScheduleEdit = async function (critId) {
+  const cId = String(critId || '');
+  const sDate = (document.getElementById('fb-edit-start-date') || {}).value || '';
+  const dDate = (document.getElementById('fb-edit-deadline-date') || {}).value || '';
+  const dTime = (document.getElementById('fb-edit-deadline-time') || {}).value || '17:00';
+  const unlockEl = document.getElementById('fb-edit-unlock-board');
+  const shouldUnlock = Boolean(unlockEl && unlockEl.checked);
+  if (!dDate) {
+    if (typeof showToast === 'function') showToast('Vui lòng chọn ngày hết hạn!', 'warning');
+    return;
+  }
+  closeModal();
+  const res = await mutateCloudDB(db => {
+    const c = (db.criteria || []).find(x => String(x.id) === cId);
+    if (c) {
+      if (sDate) c.start_date = sDate;
+      c.deadline = dDate;
+      c.deadline_time = dTime;
+    }
+    if (db.lan_toa_boards && db.lan_toa_boards[cId]) {
+      db.lan_toa_boards[cId].deadline = dDate;
+      db.lan_toa_boards[cId].deadlineTime = dTime;
+      if (shouldUnlock) db.lan_toa_boards[cId].finalized = false;
+    }
+  }, `Admin update Lan Toa schedule #${cId} (${dDate} ${dTime})`);
+  if (res && res.ok) {
+    if (typeof showToast === 'function') showToast(`✅ Đã cập nhật hạn mới: ${dTime} ngày ${dDate} (giữ nguyên toàn bộ link & điểm)!`, 'success');
+    renderApp();
+  }
+};
 
 window.finalizeLanToaBoard = async function (boardId, isAuto) {
   const board = (state.lanToaBoards || {})[String(boardId)];
