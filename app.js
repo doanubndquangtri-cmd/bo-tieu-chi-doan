@@ -41282,6 +41282,71 @@ async function _generateAndUploadLanToaTwoFiles(opts) {
   };
 }
 
+async function _restoreBoardLinksToGoogleSheetIfEmpty(board) {
+  if (!board || !Array.isArray(board.units)) return 0;
+  const webAppUrl = typeof window.getFbSheetWebAppUrl === 'function' ? window.getFbSheetWebAppUrl() : '';
+  if (!webAppUrl) return 0;
+
+  let savedCount = 0;
+  board.units.forEach(u => {
+    (u.slots || []).forEach(s => { if (s && s.url && s.url.trim()) savedCount++; });
+  });
+  if (savedCount === 0) return 0;
+
+  let gsData = state.fbSheetData;
+  if (!gsData || !Array.isArray(gsData.units)) {
+    try {
+      const r = await fetch(webAppUrl + (webAppUrl.includes('?') ? '&' : '?') + 't=' + Date.now());
+      const j = await r.json();
+      if (j && j.ok && Array.isArray(j.units)) {
+        gsData = j;
+        state.fbSheetData = j;
+      }
+    } catch (e) {}
+  }
+  if (!gsData || !Array.isArray(gsData.units)) return 0;
+
+  let liveCount = 0;
+  gsData.units.forEach(gu => {
+    liveCount += Array.isArray(gu.links) ? gu.links.length : 0;
+  });
+  if (liveCount > 0) return 0; // Sheet đã có link sẵn -> giữ nguyên, không ghi đè
+
+  const norm = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const gsByUnit = new Map();
+  gsData.units.forEach(gu => gsByUnit.set(norm(gu.unitName), gu));
+
+  const slotsToRestore = [];
+  board.units.forEach((u, uIdx) => {
+    const gu = gsByUnit.get(norm(u.unitName)) || gsData.units[uIdx];
+    if (!gu || !Array.isArray(gu.slots)) return;
+    let ptr = 0;
+    (u.slots || []).forEach(s => {
+      if (s && s.url && s.url.trim()) {
+        const targetSlot = gu.slots[ptr];
+        ptr++;
+        if (targetSlot && targetSlot.rowIdx) {
+          slotsToRestore.push({
+            rowIdx: targetSlot.rowIdx,
+            url: s.url.trim(),
+            accountName: s.accountName || '',
+            visibility: s.visibility || 'Công khai',
+            postDate: s.postDate || '',
+            resultText: s.resultText || '✅ Hợp lệ'
+          });
+        }
+      }
+    });
+  });
+
+  if (slotsToRestore.length === 0) return 0;
+  const out = await _postFbSheetAction(
+    { action: 'restore_slots', slots: slotsToRestore },
+    `🔄 Đang khôi phục ${slotsToRestore.length} link đã chốt lên Google Sheet...`
+  );
+  return (out && out.ok) ? slotsToRestore.length : 0;
+}
+
 window.reopenLanToaBoard = async function (critId) {
   const cId = String(critId || '');
   if (!cId) return;
@@ -41304,7 +41369,16 @@ window.reopenLanToaBoard = async function (critId) {
     }
   }, `Admin reopen Lan Toa board #${cId}`);
   if (res && res.ok) {
-    if (typeof showToast === 'function') showToast('🔓 Đã mở khóa lại đợt Lệnh lan tỏa — các đơn vị có thể nộp bổ sung bình thường!', 'success');
+    const board = (state.lanToaBoards || {})[cId];
+    const restoredCount = await _restoreBoardLinksToGoogleSheetIfEmpty(board);
+    if (typeof showToast === 'function') {
+      showToast(
+        restoredCount > 0
+          ? `🔓 Đã mở khóa & khôi phục ${restoredCount} link đã chốt lên Google Sheet!`
+          : '🔓 Đã mở khóa lại đợt Lệnh lan tỏa — các đơn vị có thể nộp bổ sung bình thường!',
+        'success'
+      );
+    }
     renderApp();
   }
 };
@@ -41390,7 +41464,19 @@ window.saveFbLaunchScheduleEdit = async function (critId) {
     }
   }, `Admin update Lan Toa schedule #${cId} (${dDate} ${dTime})`);
   if (res && res.ok) {
-    if (typeof showToast === 'function') showToast(`✅ Đã cập nhật hạn mới: ${dTime} ngày ${dDate} (giữ nguyên toàn bộ link & điểm)!`, 'success');
+    let restoredCount = 0;
+    if (shouldUnlock) {
+      const board = (state.lanToaBoards || {})[cId];
+      restoredCount = await _restoreBoardLinksToGoogleSheetIfEmpty(board);
+    }
+    if (typeof showToast === 'function') {
+      showToast(
+        restoredCount > 0
+          ? `✅ Đã cập nhật hạn mới (${dTime} ${dDate}) & khôi phục ${restoredCount} link lên Sheet!`
+          : `✅ Đã cập nhật hạn mới: ${dTime} ngày ${dDate} (giữ nguyên toàn bộ link & điểm)!`,
+        'success'
+      );
+    }
     renderApp();
   }
 };
