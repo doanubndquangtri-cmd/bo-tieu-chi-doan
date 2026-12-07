@@ -475,6 +475,29 @@ function doPost(e) {
       return _jsonResponse(buildSheetJsonPayload_());
     }
 
+    if (action === "restore_slots") {
+      const items = Array.isArray(body.slots) ? body.slots : [];
+      items.forEach(item => {
+        const rIdx = Number(item && item.rowIdx || 0);
+        const u = String(item && item.url || "").trim();
+        if (rIdx >= 3 && u) {
+          const vis = String(item.visibility || "Công khai").trim();
+          const pDate = String(item.postDate || "").trim();
+          const colFVal = pDate ? `${vis}\n🕒 ${pDate}` : vis;
+          const colGVal = String(item.resultText || "✅ Hợp lệ").trim();
+          sheet.getRange(rIdx, 4, 1, 4).setValues([[u, String(item.accountName || ""), colFVal, colGVal]]);
+          const cellG = sheet.getRange(rIdx, 7);
+          if (colGVal.indexOf("✅") === 0) {
+            cellG.setBackground("#dcfce7").setFontColor("#15803d").setFontWeight("bold");
+          } else {
+            cellG.setBackground("#fee2e2").setFontColor("#b91c1c").setFontWeight("bold");
+          }
+        }
+      });
+      refreshDuplicateAccountsInColE_(sheet);
+      return _jsonResponse(buildSheetJsonPayload_());
+    }
+
     if (action === "sync_scores") {
       const scores = Array.isArray(payload.scores) ? payload.scores : [];
       const lastRow = sheet.getLastRow();
