@@ -21833,9 +21833,13 @@ window.onChatFilePicked = async function(input) {
 
       created_at: nowISO(),
 
-      time_str: timeStr
+      time_str: timeStr,
+
+      reply_to: state.chatReplyingTo ? { ...state.chatReplyingTo } : null
 
     };
+
+    state.chatReplyingTo = null;
 
 
 
@@ -21993,9 +21997,13 @@ window.sendChatMessage = async function() {
 
     created_at: nowISO(),
 
-    time_str: timeStr
+    time_str: timeStr,
+
+    reply_to: state.chatReplyingTo ? { ...state.chatReplyingTo } : null
 
   };
+
+  state.chatReplyingTo = null;
 
 
 
@@ -22104,6 +22112,176 @@ window.sendChatMessage = async function() {
   }).catch(err => {
     console.warn('[Chat] Lỗi ngoại lệ lưu tin nhắn:', err);
   });
+};
+
+window._getChatMessageSnippet = function (m) {
+  if (!m) return '';
+  const txt = (m.text || '').trim();
+  if (txt) return txt.length > 90 ? txt.slice(0, 90) + '...' : txt;
+  if (m.file_type === 'image') return `🖼️ ${m.file_name || 'Hình ảnh'}`;
+  if (m.file_type === 'video') return `🎬 ${m.file_name || 'Video'}`;
+  if (m.file_name) return `📄 ${m.file_name}`;
+  return '(Tin nhắn)';
+};
+
+window.replyToChatMessage = function (msgId) {
+  const m = (state.chatMessages || []).find(x => x.id === msgId);
+  if (!m) return;
+  state.chatReplyingTo = {
+    id: m.id,
+    sender_name: m.sender_name || 'Thành viên',
+    snippet: window._getChatMessageSnippet(m)
+  };
+  renderApp();
+  setTimeout(() => {
+    const inp = document.getElementById('chat-input-field');
+    if (inp) inp.focus();
+  }, 30);
+};
+
+window.cancelChatReply = function () {
+  state.chatReplyingTo = null;
+  renderApp();
+};
+
+window.scrollToChatMessage = function (msgId) {
+  const el = document.getElementById('chat-msg-' + msgId);
+  if (!el) {
+    if (typeof showToast === 'function') showToast('Tin nhắn gốc nằm ngoài khung hiện tại.', 'info');
+    return;
+  }
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const prevBg = el.style.background;
+  el.style.transition = 'background 0.25s';
+  el.style.background = 'rgba(250, 204, 21, 0.28)';
+  setTimeout(() => { el.style.background = prevBg || ''; }, 1400);
+};
+
+window.openForwardChatMessageModal = function (msgId) {
+  const m = (state.chatMessages || []).find(x => x.id === msgId);
+  if (!m) return;
+  const modalRoot = document.getElementById('modal-root');
+  if (!modalRoot) return;
+  const isAdmin = state.user && state.user.role === 'admin';
+  const myId = isAdmin ? 0 : Number((state.user && state.user.id) || 0);
+  const units = (state.units || []).filter(u => u && u.id !== 0 && Number(u.id) !== myId);
+  const snippet = window._getChatMessageSnippet(m);
+
+  modalRoot.innerHTML = `
+    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()" style="z-index:100000010;">
+      <div class="modal-box" style="max-width:480px; width:94%; padding:0; overflow:hidden; border-radius:12px;">
+        <div class="modal-header" style="background:linear-gradient(135deg,#0284c7,#0369a1); color:#fff; padding:12px 16px; display:flex; justify-content:space-between; align-items:center;">
+          <div style="font-weight:800; font-size:14.5px;">↪️ Chuyển Tiếp Tin Nhắn</div>
+          <button type="button" onclick="closeModal()" style="background:none; border:none; color:#fff; font-size:18px; cursor:pointer;">✕</button>
+        </div>
+        <div style="padding:14px 16px; max-height:72vh; overflow-y:auto;">
+          <div style="background:#f8fafc; border-left:3px solid #0284c7; border-radius:6px; padding:8px 10px; margin-bottom:12px; font-size:12.5px;">
+            <div style="font-weight:700; color:#0f172a; margin-bottom:2px;">Từ: ${escapeHtml(m.sender_name || '')}</div>
+            <div style="color:#475569; word-break:break-word;">${escapeHtml(snippet)}</div>
+          </div>
+
+          <div style="margin-bottom:10px;">
+            <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">Lời nhắn kèm theo (không bắt buộc):</label>
+            <input type="text" id="fwd-extra-note" placeholder="Nhập thêm ghi chú nếu cần..." style="width:100%; box-sizing:border-box; padding:7px 10px; border:1px solid #cbd5e1; border-radius:7px; font-size:12.5px;" />
+          </div>
+
+          <div style="font-size:12px; font-weight:700; color:#334155; margin-bottom:6px;">Chọn nơi nhận chuyển tiếp (có thể chọn nhiều):</div>
+          <input type="text" placeholder="🔍 Tìm tên cơ sở Đoàn..." oninput="var q=this.value.toLowerCase(); document.querySelectorAll('.fwd-unit-item').forEach(el=>{el.style.display=el.dataset.name.includes(q)?'flex':'none';});" style="width:100%; box-sizing:border-box; padding:6px 10px; border:1px solid #cbd5e1; border-radius:7px; font-size:12px; margin-bottom:8px;" />
+
+          <div style="max-height:220px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px; padding:6px; display:flex; flex-direction:column; gap:4px;">
+            <label style="display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; cursor:pointer; background:#eff6ff; font-size:12.5px; font-weight:700; color:#1d4ed8;">
+              <input type="checkbox" class="fwd-target-cb" value="public" />
+              <span>🌐 Nhóm Trao Đổi Toàn Khối (Chung)</span>
+            </label>
+            ${!isAdmin ? `
+              <label style="display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; cursor:pointer; background:#fef3c7; font-size:12.5px; font-weight:700; color:#b45309;">
+                <input type="checkbox" class="fwd-target-cb" value="private_0_${myId}" />
+                <span>👑 Ban Thường vụ Đoàn UBND Tỉnh (Riêng)</span>
+              </label>
+            ` : ''}
+            ${units.map(u => {
+              const roomVal = isAdmin
+                ? `private_0_${u.id}`
+                : `private_${Math.min(myId, Number(u.id))}_${Math.max(myId, Number(u.id))}`;
+              return `
+                <label class="fwd-unit-item" data-name="${escapeHtml((u.name || '').toLowerCase())}" style="display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:6px; cursor:pointer; font-size:12.5px; color:#1e293b; border-bottom:1px dashed #f1f5f9;">
+                  <input type="checkbox" class="fwd-target-cb" value="${escapeHtml(roomVal)}" />
+                  <span>🏢 ${escapeHtml(u.name)}</span>
+                </label>
+              `;
+            }).join('')}
+          </div>
+        </div>
+        <div style="padding:10px 16px; background:#f8fafc; border-top:1px solid #e2e8f0; display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-sm btn-outline" onclick="closeModal()">Hủy</button>
+          <button type="button" class="btn btn-sm btn-primary" onclick="confirmForwardChatMessage('${escapeHtml(m.id)}')" style="font-weight:700;">↪️ Chuyển tiếp ngay</button>
+        </div>
+      </div>
+    </div>
+  `;
+};
+
+window.confirmForwardChatMessage = function (msgId) {
+  const m = (state.chatMessages || []).find(x => x.id === msgId);
+  if (!m) return;
+  const targets = Array.from(document.querySelectorAll('.fwd-target-cb:checked')).map(el => el.value).filter(Boolean);
+  if (targets.length === 0) {
+    if (typeof showToast === 'function') showToast('Vui lòng chọn ít nhất 1 phòng/đơn vị để chuyển tiếp!', 'warning');
+    return;
+  }
+  const extraNoteEl = document.getElementById('fwd-extra-note');
+  const extraNote = extraNoteEl ? extraNoteEl.value.trim() : '';
+  const isAdmin = state.user && state.user.role === 'admin';
+  const myId = isAdmin ? 0 : Number((state.user && state.user.id) || 0);
+  const senderName = isAdmin
+    ? 'Ban Thường vụ Đoàn UBND Tỉnh'
+    : (state.user && state.user.unit_name ? state.user.unit_name : (state.user && state.user.username ? state.user.username : 'Cơ sở Đoàn'));
+  const senderRole = (state.user && state.user.role) || 'unit';
+  const now = new Date();
+  const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+  const createdMsgs = targets.map((roomKey, idx) => {
+    const newMsg = {
+      id: 'msg_' + (Date.now() + idx) + '_' + Math.random().toString(36).substr(2, 4),
+      room: roomKey,
+      sender_id: myId,
+      sender_name: senderName,
+      sender_role: senderRole,
+      text: extraNote ? `${extraNote}${m.text ? `\n\n${m.text}` : ''}` : (m.text || ''),
+      forwarded_from: {
+        sender_name: m.sender_name || 'Thành viên',
+        time_str: m.time_str || ''
+      },
+      created_at: nowISO(),
+      time_str: timeStr
+    };
+    if (m.file_url || m.thumb_b64) {
+      newMsg.file_url = m.file_url || '';
+      newMsg.download_url = m.download_url || '';
+      newMsg.thumb_b64 = m.thumb_b64 || '';
+      newMsg.file_name = m.file_name || '';
+      newMsg.file_size = m.file_size || 0;
+      newMsg.file_type = m.file_type || '';
+    }
+    return newMsg;
+  });
+
+  state.chatMessages = state.chatMessages || [];
+  createdMsgs.forEach(cm => state.chatMessages.push(cm));
+  try { localStorage.setItem('doan2026_local_chat_messages', JSON.stringify(state.chatMessages.slice(-1000))); } catch (e) {}
+  closeModal();
+  renderApp();
+  broadcastLocalSyncSignal();
+  if (typeof window.syncPresenceToCloud === 'function') window.syncPresenceToCloud(true);
+  if (typeof showToast === 'function') showToast(`↪️ Đã chuyển tiếp tin nhắn tới ${targets.length} nơi nhận!`, 'success');
+
+  mutateCloudDB(db => {
+    db.chat_messages = db.chat_messages || [];
+    createdMsgs.forEach(cm => db.chat_messages.push(cm));
+    if (db.chat_messages.length > 2000) db.chat_messages = db.chat_messages.slice(-2000);
+  }, `Forward chat message (${targets.length})`).then(() => {
+    broadcastLocalSyncSignal();
+  }).catch(() => {});
 };
 
 
@@ -22654,9 +22832,22 @@ function renderFloatingChatWidget() {
 
               }
 
+              const forwardBadgeHtml = m.forwarded_from ? `
+                <div style="font-size:10.5px; opacity:0.85; font-style:italic; margin-bottom:4px; display:flex; align-items:center; gap:4px;">
+                  <span>↪️ Chuyển tiếp từ <b>${escapeHtml(m.forwarded_from.sender_name || '')}</b></span>
+                </div>
+              ` : '';
+
+              const replyQuoteHtml = m.reply_to ? `
+                <div onclick="scrollToChatMessage('${escapeHtml(m.reply_to.id || '')}')" title="Bấm để xem tin nhắn gốc" style="cursor:pointer; margin-bottom:5px; padding:4px 8px; border-radius:6px; border-left:3px solid ${isMine ? 'rgba(255,255,255,0.75)' : '#0284c7'}; background:${isMine ? 'rgba(255,255,255,0.16)' : 'rgba(2,132,199,0.08)'}; font-size:11px; line-height:1.35;">
+                  <div style="font-weight:700; opacity:0.95;">↩️ ${escapeHtml(m.reply_to.sender_name || '')}</div>
+                  <div style="opacity:0.88; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:220px;">${escapeHtml(m.reply_to.snippet || '')}</div>
+                </div>
+              ` : '';
+
               return `
 
-                <div class="chat-message-row ${isMine ? 'mine' : 'theirs'}">
+                <div id="chat-msg-${escapeHtml(m.id)}" class="chat-message-row ${isMine ? 'mine' : 'theirs'}">
 
                   <div class="chat-sender-name ${m.sender_role === 'admin' ? 'admin' : ''}">
 
@@ -22664,7 +22855,7 @@ function renderFloatingChatWidget() {
 
                   </div>
 
-                  <div class="chat-message-bubble">${textHtml}${attachHtml}</div>
+                  <div class="chat-message-bubble">${forwardBadgeHtml}${replyQuoteHtml}${textHtml}${attachHtml}</div>
 
                   ${!isGuest ? (() => {
                     const reactions = (m.reactions && typeof m.reactions === 'object') ? m.reactions : {};
@@ -22684,6 +22875,8 @@ function renderFloatingChatWidget() {
 
                   <div class="chat-message-time" style="display:flex; align-items:center; gap:6px; justify-content:${isMine ? 'flex-end' : 'flex-start'};">
                     <span>${escapeHtml(m.time_str || '')}</span>
+                    ${!isGuest ? `<button type="button" onclick="replyToChatMessage('${escapeHtml(m.id)}')" title="Trả lời tin nhắn này" style="background:none; border:none; padding:1px 3px; font-size:11.5px; cursor:pointer; opacity:0.75; color:#0284c7; line-height:1; display:inline-flex; align-items:center;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.75'">↩️</button>` : ''}
+                    ${!isGuest ? `<button type="button" onclick="openForwardChatMessageModal('${escapeHtml(m.id)}')" title="Chuyển tiếp tin nhắn tới phòng/đơn vị khác" style="background:none; border:none; padding:1px 3px; font-size:11.5px; cursor:pointer; opacity:0.75; color:#059669; line-height:1; display:inline-flex; align-items:center;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.75'">↪️</button>` : ''}
                     ${!isGuest ? `<button type="button" onclick="openChatReactionPopover('${escapeHtml(m.id)}', this, event)" title="Thả cảm xúc (Like, Tim, Cười...)" style="background:none; border:none; padding:1px 3px; font-size:12px; cursor:pointer; opacity:0.7; line-height:1; display:inline-flex; align-items:center;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.7'">😊</button>` : ''}
                     ${(() => {
                       const rs = getMergedChatReadStatus();
@@ -22731,6 +22924,16 @@ function renderFloatingChatWidget() {
         <!-- KHUNG NHẬP LIỆU & NÚT ĐÍNH KÈM FILE + EMOJI / STICKER (ẨN KHI Ở TAB GIỌNG NÓI AI HOẶC MÃ QR) -->
 
         ${(state.chatTab === 'tts' || state.chatTab === 'qr') ? '' : `
+
+          ${state.chatReplyingTo && (state.chatTab === 'public' || state.chatTab === 'private') ? `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 12px; background:#f0f9ff; border-top:1px solid #bae6fd; border-left:3px solid #0284c7; font-size:12px;">
+              <div style="flex:1; min-width:0;">
+                <div style="font-weight:700; color:#0369a1;">↩️ Đang trả lời: ${escapeHtml(state.chatReplyingTo.sender_name || '')}</div>
+                <div style="font-size:11.5px; color:#475569; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(state.chatReplyingTo.snippet || '')}</div>
+              </div>
+              <button type="button" onclick="cancelChatReply()" style="background:#fee2e2; border:1px solid #fca5a5; color:#b91c1c; border-radius:6px; padding:2px 8px; font-size:11px; font-weight:700; cursor:pointer; flex-shrink:0;">✕ Hủy</button>
+            </div>
+          ` : ''}
 
           ${state.chatPendingImagePreview && (state.chatTab === 'public' || state.chatTab === 'private') ? `
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 12px; background:#eff6ff; border-top:1px solid #bfdbfe; font-size:12px;">
