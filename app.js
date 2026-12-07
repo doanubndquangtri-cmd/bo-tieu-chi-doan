@@ -1375,7 +1375,7 @@ async function computeGitBlobSha(text) {
   return state.cloudSha || '';
 }
 
-async function fetchCloudDB(forWrite = false) {
+async function fetchCloudDB(forWrite = false, directGitOnly = false) {
   const token = _getCloudToken();
 
   // BƯỚC 1: Tải siêu tốc qua jsDelivr CDN dựa trên commit SHA mới nhất
@@ -1384,74 +1384,77 @@ async function fetchCloudDB(forWrite = false) {
   // 2) Hoàn toàn KHÔNG BỊ CHẶN trên các mạng 4G/5G ở Việt Nam (Viettel, Vinaphone, Mobifone, FPT).
   // 3) Gọi HEAD/GET lấy commit SHA (chỉ ~1KB) với ETag 304 Not Modified chỉ mất ~80ms (0 bytes dữ liệu tải về).
   // 4) Tải đúng bản commit SHA bất biến (@commitSha), không bao giờ bị trễ cache hay lỗi mạng.
-  try {
-    const commitUrl = `https://api.github.com/repos/${CLOUD_OWNER}/${CLOUD_REPO}/commits/${CLOUD_BRANCH}`;
-    const commitHeaders = {
-      Authorization: `token ${token}`,
-      Accept: 'application/vnd.github.v3+json',
-    };
-    if (!forWrite && window._cloudCommitEtag && state.cloudDB) {
-      commitHeaders['If-None-Match'] = window._cloudCommitEtag;
-    }
-    const commitRes = await fetch(commitUrl, { headers: commitHeaders, cache: 'no-store' });
-    if (commitRes.status === 304 && !forWrite && state.cloudDB) {
-      return { sha: state.cloudSha || '', db: state.cloudDB, notModified: true };
-    }
-    if (commitRes.ok) {
-      const etag = commitRes.headers.get('ETag');
-      if (etag) window._cloudCommitEtag = etag;
-      const commitData = await commitRes.json();
-      const commitSha = commitData.sha;
-      const fileEntry = Array.isArray(commitData.files) ? commitData.files.find(f => f.filename === 'cloud_db.json') : null;
-      const blobSha = fileEntry && fileEntry.sha ? fileEntry.sha : '';
-
-      // Nếu blob SHA trùng khớp với state hiện tại và đã có DB trong RAM -> không cần tải lại 6MB
-      if (!forWrite && blobSha && blobSha === state.cloudSha && state.cloudDB) {
-        return { sha: blobSha, db: state.cloudDB, notModified: true };
+  if (!directGitOnly) {
+    try {
+      const commitUrl = `https://api.github.com/repos/${CLOUD_OWNER}/${CLOUD_REPO}/commits/${CLOUD_BRANCH}${forWrite ? `?t=${Date.now()}` : ''}`;
+      const commitHeaders = {
+        Authorization: `token ${token}`,
+        Accept: 'application/vnd.github.v3+json',
+      };
+      if (!forWrite && window._cloudCommitEtag && state.cloudDB) {
+        commitHeaders['If-None-Match'] = window._cloudCommitEtag;
       }
+      const commitRes = await fetch(commitUrl, { headers: commitHeaders, cache: 'no-store' });
+      if (commitRes.status === 304 && !forWrite && state.cloudDB) {
+        return { sha: state.cloudSha || '', db: state.cloudDB, notModified: true };
+      }
+      if (commitRes.ok) {
+        const etag = commitRes.headers.get('ETag');
+        if (etag) window._cloudCommitEtag = etag;
+        const commitData = await commitRes.json();
+        const commitSha = commitData.sha;
+        const fileEntry = Array.isArray(commitData.files) ? commitData.files.find(f => f.filename === 'cloud_db.json') : null;
+        const blobSha = fileEntry && fileEntry.sha ? fileEntry.sha : '';
 
-      // Tải nội dung cloud_db.json từ jsDelivr CDN theo commit SHA (siêu nhanh, an toàn)
-      if (commitSha) {
-        try {
-          const jsdUrl = `https://cdn.jsdelivr.net/gh/${CLOUD_OWNER}/${CLOUD_REPO}@${commitSha}/cloud_db.json`;
-          const jsdRes = await fetch(jsdUrl, { cache: 'no-store' });
-          if (jsdRes.ok) {
-            const db = await jsdRes.json();
-            const computedSha = blobSha || (await computeGitBlobSha(JSON.stringify(db)));
-            if (computedSha) state.cloudSha = computedSha;
-            return { sha: computedSha || state.cloudSha || '', db };
+        // Nếu blob SHA trùng khớp với state hiện tại và đã có DB trong RAM -> không cần tải lại 6MB
+        if (!forWrite && blobSha && blobSha === state.cloudSha && state.cloudDB) {
+          return { sha: blobSha, db: state.cloudDB, notModified: true };
+        }
+
+        // Tải nội dung cloud_db.json từ jsDelivr CDN theo commit SHA (siêu nhanh, an toàn)
+        if (commitSha) {
+          try {
+            const jsdUrl = `https://cdn.jsdelivr.net/gh/${CLOUD_OWNER}/${CLOUD_REPO}@${commitSha}/cloud_db.json`;
+            const jsdRes = await fetch(jsdUrl, { cache: 'no-store' });
+            if (jsdRes.ok) {
+              const jsdText = await jsdRes.text();
+              const db = JSON.parse(jsdText);
+              const computedSha = blobSha || (await computeGitBlobSha(jsdText));
+              if (computedSha) state.cloudSha = computedSha;
+              return { sha: computedSha || state.cloudSha || '', db };
+            }
+          } catch (jsdErr) {
+            console.warn('jsDelivr commit fetch error, will fallback:', jsdErr);
           }
-        } catch (jsdErr) {
-          console.warn('jsDelivr commit fetch error, will fallback:', jsdErr);
         }
       }
+    } catch (cErr) {
+      console.warn('Commit meta fetch error, trying Fastly CDN raw fallback:', cErr);
     }
-  } catch (cErr) {
-    console.warn('Commit meta fetch error, trying Fastly CDN raw fallback:', cErr);
-  }
 
-  // BƯỚC 2: Tải dự phòng qua Fastly CDN raw.githubusercontent.com
-  try {
-    const rawUrl = `https://raw.githubusercontent.com/${CLOUD_OWNER}/${CLOUD_REPO}/${CLOUD_BRANCH}/cloud_db.json?t=${Date.now()}`;
-    const headers = {};
-    if (!forWrite && window._cloudRawEtag && state.cloudDB) {
-      headers['If-None-Match'] = window._cloudRawEtag;
+    // BƯỚC 2: Tải dự phòng qua Fastly CDN raw.githubusercontent.com
+    try {
+      const rawUrl = `https://raw.githubusercontent.com/${CLOUD_OWNER}/${CLOUD_REPO}/${CLOUD_BRANCH}/cloud_db.json?t=${Date.now()}`;
+      const headers = {};
+      if (!forWrite && window._cloudRawEtag && state.cloudDB) {
+        headers['If-None-Match'] = window._cloudRawEtag;
+      }
+      const rawRes = await fetch(rawUrl, { headers, cache: 'no-store' });
+      if (rawRes.status === 304 && !forWrite && state.cloudDB) {
+        return { sha: state.cloudSha || '', db: state.cloudDB, notModified: true };
+      }
+      if (rawRes.ok) {
+        const etag = rawRes.headers.get('ETag');
+        if (etag) window._cloudRawEtag = etag;
+        const text = await rawRes.text();
+        const db = JSON.parse(text);
+        const sha = await computeGitBlobSha(text);
+        if (sha) state.cloudSha = sha;
+        return { sha: sha || state.cloudSha || '', db };
+      }
+    } catch (e) {
+      console.warn('Fast CDN raw fetch error, trying Trees/Blobs fallback:', e);
     }
-    const rawRes = await fetch(rawUrl, { headers, cache: 'no-store' });
-    if (rawRes.status === 304 && !forWrite && state.cloudDB) {
-      return { sha: state.cloudSha || '', db: state.cloudDB, notModified: true };
-    }
-    if (rawRes.ok) {
-      const etag = rawRes.headers.get('ETag');
-      if (etag) window._cloudRawEtag = etag;
-      const text = await rawRes.text();
-      const db = JSON.parse(text);
-      const sha = await computeGitBlobSha(text);
-      if (sha) state.cloudSha = sha;
-      return { sha: sha || state.cloudSha || '', db };
-    }
-  } catch (e) {
-    console.warn('Fast CDN raw fetch error, trying Trees/Blobs fallback:', e);
   }
 
   // BƯỚC 3: Dự phòng qua Git Trees + Blobs API nếu Fastly CDN tạm thời không phản hồi
@@ -1934,7 +1937,7 @@ function mutateCloudDB(mutatorFn, commitMsg = 'Update data') {
     const maxAttempts = 8;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       try {
-        const { sha, db } = await fetchCloudDB(true);
+        const { sha, db } = await fetchCloudDB(true, attempt > 0);
         if (!Array.isArray(db.written_reports)) db.written_reports = state.writtenReports || [];
         const result = await mutatorFn(db);
         if (state.user) {
@@ -17511,7 +17514,7 @@ window.uploadAdminDocument = async function () {
       renderApp();
     } else {
       hideUploadProgressModal();
-      showToast('Lỗi khi lưu dữ liệu văn bản vào cơ sở dữ liệu!', 'error');
+      showToast('Lỗi khi lưu dữ liệu văn bản vào cơ sở dữ liệu!' + (resDb && resDb.error ? ` (${resDb.error})` : ''), 'error');
     }
   } catch (err) {
     hideUploadProgressModal();
