@@ -328,3 +328,5 @@
            - Bổ sung 2 nút **`↩️` (Trả lời)** và **`↪️` (Chuyển tiếp)** ngay dưới mỗi tin nhắn (áp dụng cho cả tin nhắn chữ, ảnh, video và tệp đính kèm).
            - **Trả lời (`replyToChatMessage`):** Hiện thanh trích dẫn phía trên ô nhập liệu (`state.chatReplyingTo`), lưu kèm `reply_to` vào `newMsg`, và trong bong bóng tin nhắn bấm vào khối trích dẫn sẽ cuộn mượt + nháy sáng tin nhắn gốc (`scrollToChatMessage`).
            - **Chuyển tiếp (`openForwardChatMessageModal` / `confirmForwardChatMessage`):** Cho phép chọn 1 hoặc nhiều nơi nhận (Nhóm Toàn khối, Ban Thường vụ, hoặc các cơ sở Đoàn), nhập thêm ghi chú tùy chọn, giữ nguyên nội dung/tệp đính kèm và gắn nhãn `↪️ Chuyển tiếp từ <Tên người gửi>`.
+         - **39. Khắc phục màn hình lỗi Safari `"Returned response is null"` khi rớt mạng thoáng qua (07/12/2026)**:
+           - Cập nhật `OneSignalSDKWorker.js` để `event.respondWith(...)` không bao giờ trả về `null/undefined` khi mất mạng: hiển thị thẻ thông báo tiếng Việt thân thiện **"📶 Kết nối mạng tạm gián đoạn"** kèm nút **`🔄 Thử tải lại trang`** cho yêu cầu mở trang (`navigate`), và `Response(503)` an toàn cho tài nguyên phụ.

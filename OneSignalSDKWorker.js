@@ -92,6 +92,18 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(event.request, { cache: 'no-cache' })
         .catch(() => caches.match(event.request))
+        .then((res) => {
+          if (res) return res;
+          if (event.request.mode === 'navigate') {
+            const offlineHtml = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kết nối tạm gián đoạn</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:16px;color:#0f172a}.card{max-width:380px;width:100%;background:#fff;border-radius:16px;padding:24px 20px;text-align:center;box-shadow:0 10px 30px rgba(15,23,42,.1);border:1px solid #e2e8f0}.ico{font-size:44px;margin-bottom:10px}h2{margin:0 0 8px;font-size:18px;color:#0369a1}p{margin:0 0 18px;font-size:14px;line-height:1.5;color:#475569}button{background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;border:none;border-radius:10px;padding:11px 22px;font-size:14px;font-weight:700;cursor:pointer;width:100%}</style></head><body><div class="card"><div class="ico">📶</div><h2>Kết nối mạng tạm gián đoạn</h2><p>Không thể tải trang từ máy chủ (mạng Wi-Fi/4G hoặc kết nối vừa bị ngắt thoáng qua). Vui lòng kiểm tra mạng rồi bấm nút bên dưới.</p><button onclick="location.reload()">🔄 Thử tải lại trang</button></div></body></html>`;
+            return new Response(offlineHtml, {
+              status: 503,
+              statusText: 'Service Unavailable',
+              headers: { 'Content-Type': 'text/html; charset=utf-8' }
+            });
+          }
+          return new Response('', { status: 503, statusText: 'Network error' });
+        })
     );
     return;
   }
@@ -99,7 +111,7 @@ self.addEventListener('fetch', (event) => {
   // Đối với hình ảnh tĩnh -> Dùng Cache-First
   event.respondWith(
     caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request);
+      return cached || fetch(event.request).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
     })
   );
 });
