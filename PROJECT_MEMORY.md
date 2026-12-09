@@ -335,3 +335,6 @@
            - Khi mở khóa lại hoặc gia hạn từ trạng thái đã chốt điểm mà Google Sheet đã bị xóa trắng (`0 link`), hàm `_restoreBoardLinksToGoogleSheetIfEmpty` tự động gọi `restore_slots` khôi phục toàn bộ link, kết quả & điểm từ `lan_toa_boards[cId]` trở lại Google Sheet để các đơn vị tiếp tục nộp bổ sung và chốt gộp ở mốc giờ mới.
          - **41. Đổi tên tab `🔗 Link FB` thành `🔗 Lệnh lan tỏa` (09/12/2026)**:
            - Cập nhật nhãn tab điều hướng trên thanh menu cho cả Admin, Cơ sở Đoàn và Khách từ `🔗 Link FB` sang **`🔗 Lệnh lan tỏa`**.
+         - **42. Chuẩn hóa 100% thời gian toàn ứng dụng theo múi giờ Việt Nam (`Asia/Ho_Chi_Minh`, GMT+7) (09/12/2026)**:
+           - Bổ sung `getVietnamNowParts()` cho `nowISO()` và `todayISO()` trong `app.js`, chuẩn hóa `_isLanToaBoardExpired` (`+07:00`), `_fbRefDate`, và `targetDate`.
+           - Đồng bộ quy đổi múi giờ Việt Nam (`GMT+7`) trong `H:\KINI_AI\backend\fb_checker.py` cho cả Facebook (`data-utime`, `article:published_time` ISO) và Threads (`America/Los_Angeles` → `GMT+7`).

@@ -1220,26 +1220,52 @@ function base64ToUtf8(b64) {
 
 
 
-function nowISO() {
-
-  const d = new Date();
-
-  const pad = (n) => String(n).padStart(2, '0');
-
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-
+function getVietnamNowParts() {
+  const now = new Date();
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false
+    }).formatToParts(now);
+    const map = {};
+    parts.forEach(p => { map[p.type] = p.value; });
+    const h = map.hour === '24' ? '00' : map.hour;
+    return {
+      year: map.year,
+      month: map.month,
+      day: map.day,
+      hour: h,
+      minute: map.minute,
+      second: map.second
+    };
+  } catch (e) {
+    const vn = new Date(now.getTime() + (7 * 60 + now.getTimezoneOffset()) * 60000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return {
+      year: String(vn.getFullYear()),
+      month: pad(vn.getMonth() + 1),
+      day: pad(vn.getDate()),
+      hour: pad(vn.getHours()),
+      minute: pad(vn.getMinutes()),
+      second: pad(vn.getSeconds())
+    };
+  }
 }
 
-
+function nowISO() {
+  const p = getVietnamNowParts();
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+}
 
 function todayISO() {
-
-  const d = new Date();
-
-  const pad = (n) => String(n).padStart(2, '0');
-
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
+  const p = getVietnamNowParts();
+  return `${p.year}-${p.month}-${p.day}`;
 }
 
 
@@ -39925,8 +39951,7 @@ async function _postFbSheetAction(payloadObj, loadingMsg) {
   try {
     const linkedCritId = (state.settings && state.settings.fb_sheet_active_criterion_id) ? String(state.settings.fb_sheet_active_criterion_id) : '';
     const linkedCrit = linkedCritId ? (state.criteria || []).find(c => String(c.id) === linkedCritId) : null;
-    const now = new Date();
-    const fallbackToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const fallbackToday = todayISO();
     const targetDate = (linkedCrit && linkedCrit.start_date && /^\d{4}-\d{2}-\d{2}/.test(String(linkedCrit.start_date).trim()))
       ? String(linkedCrit.start_date).trim().slice(0, 10)
       : fallbackToday;
@@ -40203,11 +40228,7 @@ function renderFbSheetHubTab() {
   const _fbRefDate = (() => {
     const rawStart = linkedCrit && linkedCrit.start_date ? String(linkedCrit.start_date).trim() : '';
     if (/^\d{4}-\d{2}-\d{2}/.test(rawStart)) return rawStart.slice(0, 10);
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    return todayISO();
   })();
 
   const _renderFbVisibilityHtml = (lk, compact) => {
@@ -40928,7 +40949,7 @@ function _isLanToaBoardExpired(board) {
   const critDeadline = (crit && crit.deadline) || board.deadline || '';
   const critTime = (crit && crit.deadline_time) || board.deadlineTime || '17:00';
   if (!critDeadline) return false;
-  const dtStr = `${critDeadline}T${String(critTime).padStart(5, '0')}:00`;
+  const dtStr = `${critDeadline}T${String(critTime).padStart(5, '0')}:00+07:00`;
   const dlDate = new Date(dtStr);
   if (isNaN(dlDate.getTime())) return false;
   return new Date() >= dlDate;
