@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <!-- Tối ưu tốc độ mở trang cực hạn (0ms): Preload tài nguyên trọng yếu -->
-  <link rel="preload" href="./app.js?v=20261119_chat_1796643612163" as="script" />
-  <link rel="preload" href="./styles.css?v=20261119_chat_1796643612163" as="style" />
+  <link rel="preload" href="./app.js?v=20261119_chat_1796798468485" as="script" />
+  <link rel="preload" href="./styles.css?v=20261119_chat_1796798468485" as="style" />
   <title>Bộ tiêu chí các tổ chức cơ sở Đoàn trực thuộc Đoàn UBND tỉnh - Hệ thống Quản lý & Tổng hợp Bộ Tiêu chí</title>
   
   <!-- PWA & Mobile Web App Meta Tags -->
@@ -12663,8 +12663,8 @@ function renderNavTabs() {
         <div class="nav-tab ${state.activeTab === 'admin_docs' ? 'active' : ''}" onclick="setTab('admin_docs')" title="Kho Văn Bản, Chỉ Đạo & Hướng Dẫn">
           📂 Văn Bản
         </div>
-        <div class="nav-tab ${state.activeTab === 'fb_checker' ? 'active' : ''}" onclick="setTab('fb_checker')" title="Nộp & Thẩm Định Link Facebook (Đồng bộ Google Sheets)">
-          🔗 Link FB
+        <div class="nav-tab ${state.activeTab === 'fb_checker' ? 'active' : ''}" onclick="setTab('fb_checker')" title="Nộp &amp; Thẩm Định Link Lệnh Lan Tỏa (Đồng bộ Google Sheets)">
+          🔗 Lệnh lan tỏa
         </div>
         <div class="nav-tab ${state.activeTab === 'gallery' ? 'active' : ''}" onclick="setTab('gallery')" title="Thư Viện Ảnh Tập Thể & Hoạt Động Đoàn UBND Tỉnh">
           📸 Bản Tin & Ảnh
@@ -12687,8 +12687,8 @@ function renderNavTabs() {
         <div class="nav-tab ${state.activeTab === 'admin_docs' ? 'active' : ''}" onclick="setTab('admin_docs')" title="Hệ Thống Văn Bản">
           📂 Hệ Thống Văn Bản
         </div>
-        <div class="nav-tab ${state.activeTab === 'fb_checker' ? 'active' : ''}" onclick="setTab('fb_checker')" title="Link Facebook Chính Thống">
-          🔗 Link FB
+        <div class="nav-tab ${state.activeTab === 'fb_checker' ? 'active' : ''}" onclick="setTab('fb_checker')" title="Lệnh lan tỏa (Link mạng xã hội chính thống)">
+          🔗 Lệnh lan tỏa
         </div>
         <div class="nav-tab ${state.activeTab === 'gallery' ? 'active' : ''}" onclick="setTab('gallery')" title="Bản Tin / Thư Viện Ảnh">
           📸 Bản Tin & Ảnh
@@ -12711,8 +12711,8 @@ function renderNavTabs() {
         <div class="nav-tab ${state.activeTab === 'admin_docs' ? 'active' : ''}" onclick="setTab('admin_docs')" title="Hệ Thống Văn Bản">
           📂 Văn Bản
         </div>
-        <div class="nav-tab ${state.activeTab === 'fb_checker' ? 'active' : ''}" onclick="setTab('fb_checker')" title="Nộp & Kiểm Tra Link Facebook Chính Thống">
-          🔗 Link FB
+        <div class="nav-tab ${state.activeTab === 'fb_checker' ? 'active' : ''}" onclick="setTab('fb_checker')" title="Nộp &amp; Kiểm Tra Link Lệnh Lan Tỏa">
+          🔗 Lệnh lan tỏa
         </div>
         <div class="nav-tab ${state.activeTab === 'gallery' ? 'active' : ''}" onclick="setTab('gallery')" title="Bản Tin / Thư Viện Ảnh">
           📸 Bản Tin & Ảnh
@@ -49806,7 +49806,7 @@ window.importLanToaScoresFromExcelFile = async function (critId, file) {
 </script>
   <script>
     // 0. Tự động kiểm tra bản cập nhật và dọn sạch cache cũ trên điện thoại / App PWA
-    const CURRENT_BUILD_TS = 1796643612163;
+    const CURRENT_BUILD_TS = 1796798468485;
     (async function autoUpdatePWA() {
       try {
         const lastTs = Number(localStorage.getItem('doan2026_pwa_ts')) || 0;

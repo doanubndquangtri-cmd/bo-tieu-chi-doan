@@ -333,3 +333,5 @@
          - **40. Thêm nút sửa nhanh Ngày/Giờ & Mở khóa lại (kèm tự khôi phục link đã chốt lên Sheet) ngay trong tab `Link FB` (07/12/2026)**:
            - Bổ sung nút **`🕒 Sửa ngày/giờ`** (`openEditFbLaunchScheduleModal` / `saveFbLaunchScheduleEdit`) và nút **`🔓 Mở khóa lại`** (`reopenLanToaBoard`) ngay trên thanh trạng thái của tab `Link FB`.
            - Khi mở khóa lại hoặc gia hạn từ trạng thái đã chốt điểm mà Google Sheet đã bị xóa trắng (`0 link`), hàm `_restoreBoardLinksToGoogleSheetIfEmpty` tự động gọi `restore_slots` khôi phục toàn bộ link, kết quả & điểm từ `lan_toa_boards[cId]` trở lại Google Sheet để các đơn vị tiếp tục nộp bổ sung và chốt gộp ở mốc giờ mới.
+         - **41. Đổi tên tab `🔗 Link FB` thành `🔗 Lệnh lan tỏa` (09/12/2026)**:
+           - Cập nhật nhãn tab điều hướng trên thanh menu cho cả Admin, Cơ sở Đoàn và Khách từ `🔗 Link FB` sang **`🔗 Lệnh lan tỏa`**.
