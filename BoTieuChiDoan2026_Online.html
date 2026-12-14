@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <!-- Tối ưu tốc độ mở trang cực hạn (0ms): Preload tài nguyên trọng yếu -->
-  <link rel="preload" href="./app.js?v=20261119_chat_1797235470835" as="script" />
-  <link rel="preload" href="./styles.css?v=20261119_chat_1797235470835" as="style" />
+  <link rel="preload" href="./app.js?v=20261119_chat_1797235656451" as="script" />
+  <link rel="preload" href="./styles.css?v=20261119_chat_1797235656451" as="style" />
   <title>Bộ tiêu chí các tổ chức cơ sở Đoàn trực thuộc Đoàn UBND tỉnh - Hệ thống Quản lý & Tổng hợp Bộ Tiêu chí</title>
   
   <!-- PWA & Mobile Web App Meta Tags -->
@@ -49096,17 +49096,44 @@ function renderExecutiveMiniDashboard(rankings) {
   `;
 }
 
+function _isUnitCompletedCriterionForAlert(db, unit, crit) {
+  if (!db || !unit || !crit) return true;
+  if (Number(crit.is_report) === 2) return true; // Admin tự chấm điểm -> đơn vị không phải nộp
+  const scores = db.scores || [];
+  const sc = scores.find(s => Number(s.unit_id) === Number(unit.id) && Number(s.criterion_id) === Number(crit.id));
+  if (sc) {
+    if (sc.approval_status === 'rejected') return false;
+    if (sc.approval_status === 'approved' || sc.approval_status === 'pending') return true;
+    const hasProof = Boolean((sc.files && sc.files.length > 0) || sc.file_path || sc.report_content || sc.evidence_link || sc.submitted_date || (sc.attendance_present !== undefined && sc.attendance_present !== null && sc.attendance_present !== ''));
+    const hasScore = sc.score !== null && sc.score !== undefined && sc.score !== '' && !isNaN(Number(sc.score));
+    if (hasProof || hasScore) return true;
+  }
+  const board = (db.lan_toa_boards || {})[String(crit.id)];
+  if (board) {
+    if (board.finalized) return true;
+    if (Array.isArray(board.units)) {
+      const bu = board.units.find(x => x && (x.unitName === unit.unit_name || (x.unitName && unit.unit_name && x.unitName.toLowerCase().includes(unit.unit_name.toLowerCase()))));
+      if (bu) {
+        const vCnt = (bu.links || []).filter(l => l.isValid).length;
+        const maxS = bu.maxSlots || (bu.slots ? bu.slots.length : 0) || 0;
+        if (maxS > 0 && vCnt >= maxS) return true;
+      }
+    }
+  }
+  return false;
+}
+
 window.sendUpcomingCriteriaRemindersNow = async function () {
   const now = new Date();
   const in24h = new Date(now.getTime() + 24 * 3600 * 1000);
   let targetCrits = (state.criteria || []).filter(c => {
-    if (!c || !c.deadline) return false;
+    if (!c || !c.deadline || Number(c.is_report) === 2) return false;
     const dl = new Date(`${c.deadline}T${String(c.deadline_time || '17:00').padStart(5, '0')}:00+07:00`);
     return !isNaN(dl.getTime()) && dl >= now && dl <= in24h;
   });
   if (targetCrits.length === 0) {
     targetCrits = (state.criteria || []).filter(c => {
-      if (!c || !c.deadline) return false;
+      if (!c || !c.deadline || Number(c.is_report) === 2) return false;
       const dl = new Date(`${c.deadline}T${String(c.deadline_time || '17:00').padStart(5, '0')}:00+07:00`);
       return !isNaN(dl.getTime()) && dl >= now;
     }).slice(0, 5);
@@ -49123,14 +49150,10 @@ window.sendUpcomingCriteriaRemindersNow = async function () {
   await mutateCloudDB(db => {
     if (!Array.isArray(db.notifications)) db.notifications = [];
     const units = (db.units || []).filter(u => u && u.role === 'unit');
-    const scores = db.scores || [];
     const unitMissingMap = {};
     targetCrits.forEach(c => {
       units.forEach(u => {
-        const sc = scores.find(s => Number(s.unit_id) === Number(u.id) && Number(s.criterion_id) === Number(c.id));
-        const hasProof = sc && Boolean((sc.files && sc.files.length > 0) || sc.file_path || sc.report_content || sc.evidence_link);
-        const hasScore = sc && sc.score !== null && sc.score !== undefined && sc.score !== '' && !isNaN(Number(sc.score)) && sc.approval_status !== 'rejected';
-        if (!hasProof && !hasScore) {
+        if (!_isUnitCompletedCriterionForAlert(db, u, c)) {
           if (!unitMissingMap[u.id]) unitMissingMap[u.id] = { unit: u, crits: [] };
           unitMissingMap[u.id].crits.push(c.col_label || c.title);
         }
@@ -49239,12 +49262,7 @@ window.checkAndRunAutoDeadlineAlerts = async function () {
           });
           actuallySent.push({ ...item, mode: 'broadcast' });
         } else {
-          const missingUnits = allUnits.filter(u => {
-            const sc = allScores.find(s => Number(s.unit_id) === Number(u.id) && Number(s.criterion_id) === Number(c.id));
-            const hasProof = sc && Boolean((sc.files && sc.files.length > 0) || sc.file_path || sc.report_content || sc.evidence_link);
-            const hasScore = sc && sc.score !== null && sc.score !== undefined && sc.score !== '' && !isNaN(Number(sc.score)) && sc.approval_status !== 'rejected';
-            return !hasProof && !hasScore;
-          });
+          const missingUnits = allUnits.filter(u => !_isUnitCompletedCriterionForAlert(db, u, c));
           missingUnits.forEach((u, idx) => {
             db.notifications.unshift({
               id: `rem_auto_${item.alertKey}_u${u.id}_${Date.now()}_${idx}`,
@@ -50135,7 +50153,7 @@ window.importLanToaScoresFromExcelFile = async function (critId, file) {
 </script>
   <script>
     // 0. Tự động kiểm tra bản cập nhật và dọn sạch cache cũ trên điện thoại / App PWA
-    const CURRENT_BUILD_TS = 1797235470835;
+    const CURRENT_BUILD_TS = 1797235656451;
     (async function autoUpdatePWA() {
       try {
         const lastTs = Number(localStorage.getItem('doan2026_pwa_ts')) || 0;

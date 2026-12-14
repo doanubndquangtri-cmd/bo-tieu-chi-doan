@@ -345,4 +345,5 @@
            - Trong `fetchCloudDB(false)` (đọc ngầm), chuyển sang gọi thẳng Fastly CDN `raw.githubusercontent.com` (ETag 304, 0 tốn quota API) thay vì gọi `api.github.com/commits/data-v2` mỗi 5 giây.
          - **45. Sửa triệt để lỗi spam thông báo tự động nhắc hạn khi gặp HTTP 403 / nhiều máy cùng mở (14/12/2026)**:
            - Trong `checkAndRunAutoDeadlineAlerts`: chỉ cho phép tài khoản `admin` chạy (không cho 40 máy đơn vị tự chạy), bỏ qua tiêu chí `Admin tự chấm điểm` (`is_report === 2`), kiểm tra `saveRes.ok` trước khi bắn Web Push và lưu thêm cờ `localStorage` (`doan2026_auto_alerts_sent`).
+           - Bổ sung `_isUnitCompletedCriterionForAlert(db, unit, crit)` kiểm tra đầy đủ các trường hợp đã hoàn thành (đã duyệt, đang chờ duyệt, có tệp/link/điểm danh/điểm hoặc đã đủ link Lệnh lan tỏa) để không bao giờ nhắc nhầm đơn vị đã nộp xong.
            - Bổ sung `checkAndRunAutoDeadlineAlerts` (lưu cờ chống gửi trùng `db.auto_deadline_alerts_sent` cho từng mốc `24h`, `12h`, `1h`): mốc **`24h`** gửi thông báo chung toàn khối; mốc **`12h`** và **`1h`** lọc riêng các đơn vị chưa nộp/chưa có điểm để gửi chuông `🔔` và Web Push riêng cho từng đơn vị còn thiếu.
