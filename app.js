@@ -1404,12 +1404,31 @@ async function computeGitBlobSha(text) {
 async function fetchCloudDB(forWrite = false, directGitOnly = false) {
   const token = _getCloudToken();
 
-  // BƯỚC 1: Tải siêu tốc qua jsDelivr CDN dựa trên commit SHA mới nhất
-  // Ưu điểm vượt trội:
-  // 1) jsDelivr CDN có Edge Server tại Việt Nam và Đông Nam Á, Cloudflare Anycast siêu tốc (~180ms).
-  // 2) Hoàn toàn KHÔNG BỊ CHẶN trên các mạng 4G/5G ở Việt Nam (Viettel, Vinaphone, Mobifone, FPT).
-  // 3) Gọi HEAD/GET lấy commit SHA (chỉ ~1KB) với ETag 304 Not Modified chỉ mất ~80ms (0 bytes dữ liệu tải về).
-  // 4) Tải đúng bản commit SHA bất biến (@commitSha), không bao giờ bị trễ cache hay lỗi mạng.
+  // BƯỚC 1: Nếu là ĐỌC NGẦM (forWrite === false), ưu tiên Fastly CDN raw.githubusercontent.com trước (0 tốn hạn ngạch 5.000 req/h của GitHub!)
+  if (!forWrite && !directGitOnly) {
+    try {
+      const rawUrl = `https://raw.githubusercontent.com/${CLOUD_OWNER}/${CLOUD_REPO}/${CLOUD_BRANCH}/cloud_db.json?t=${Date.now()}`;
+      const headers = {};
+      if (window._cloudRawEtag && state.cloudDB) {
+        headers['If-None-Match'] = window._cloudRawEtag;
+      }
+      const rawRes = await fetch(rawUrl, { headers, cache: 'no-store' });
+      if (rawRes.status === 304 && state.cloudDB) {
+        return { sha: state.cloudSha || '', db: state.cloudDB, notModified: true };
+      }
+      if (rawRes.ok) {
+        const etag = rawRes.headers.get('ETag');
+        if (etag) window._cloudRawEtag = etag;
+        const text = await rawRes.text();
+        const db = JSON.parse(text);
+        const sha = await computeGitBlobSha(text);
+        if (sha) state.cloudSha = sha;
+        return { sha: sha || state.cloudSha || '', db };
+      }
+    } catch (e) {}
+  }
+
+  // BƯỚC 2: Tải qua jsDelivr CDN dựa trên commit SHA mới nhất (dùng khi GHI dữ liệu hoặc khi đọc ngầm CDN gặp sự cố)
   if (!directGitOnly) {
     try {
       const commitUrl = `https://api.github.com/repos/${CLOUD_OWNER}/${CLOUD_REPO}/commits/${CLOUD_BRANCH}${forWrite ? `?t=${Date.now()}` : ''}`;
@@ -2001,6 +2020,9 @@ function mutateCloudDB(mutatorFn, commitMsg = 'Update data') {
         }
 
         if (!res.ok) {
+          if (res.status === 403) {
+            throw new Error('Máy chủ lưu trữ tạm hết hạn ngạch (HTTP 403). Vui lòng đợi ít phút rồi bấm Lưu/Nộp lại!');
+          }
           throw new Error(`Cloud PUT HTTP ${res.status}`);
         }
 
@@ -2528,7 +2550,11 @@ window.fetchPresenceFromCloud = async function(force = false) {
     }
   } catch (e) {}
 
-  // 2. Dự phòng qua GitHub API nếu CDN bị gián đoạn
+  // 2. Dự phòng qua GitHub API chỉ khi chủ động force (tránh đốt hạn ngạch 5.000 req/h khi polling ngầm)
+  if (!force) {
+    window._isFetchingPresenceCloud = false;
+    return;
+  }
   try {
     const url = `https://api.github.com/repos/${CLOUD_OWNER}/${CLOUD_REPO}/contents/presence.json?ref=${PRESENCE_BRANCH}`;
     const headers = {
@@ -2600,13 +2626,13 @@ window.syncPresenceToCloud = function(isOnline = true, targetUser = null) {
         data[myId] = data[myId] && typeof data[myId] === 'object' ? data[myId] : {};
         data[myId].sessions = data[myId].sessions && typeof data[myId].sessions === 'object' ? data[myId].sessions : {};
 
-        // Dọn các session quá hạn > 100s trên toàn bộ các đơn vị
+        // Dọn các session quá hạn > 7 phút trên toàn bộ các đơn vị
         Object.keys(data).forEach(uKey => {
           if (uKey.startsWith('_')) return;
           const uEntry = data[uKey];
           if (uEntry && uEntry.sessions && typeof uEntry.sessions === 'object') {
             Object.keys(uEntry.sessions).forEach(k => {
-              if (now - (Number(uEntry.sessions[k] && uEntry.sessions[k].ts) || 0) > 100000) {
+              if (now - (Number(uEntry.sessions[k] && uEntry.sessions[k].ts) || 0) > 420000) {
                 delete uEntry.sessions[k];
               }
             });
@@ -2711,15 +2737,16 @@ window.recordMyPresence = function(force = false, justJoined = false) {
   state.onlinePresence[myId] = now;
   if (state.realtimeOffline) delete state.realtimeOffline[myId];
 
-  // Đồng bộ lên nhánh presence-data (khi mới vào/mở lại hoặc mỗi 45 giây kể cả khi tab chạy nền)
-  if (force || !window._lastCloudPresenceWriteTs || (now - window._lastCloudPresenceWriteTs >= 45000)) {
+  // Đồng bộ lên nhánh presence-data mỗi 3 phút (180s) khi tab đang mở (giảm 75% lượt gọi GitHub API)
+  const isTabVisible = typeof document === 'undefined' ? true : !document.hidden;
+  if (force || (isTabVisible && (!window._lastCloudPresenceWriteTs || (now - window._lastCloudPresenceWriteTs >= 180000)))) {
     window._lastCloudPresenceWriteTs = now;
     window.syncPresenceToCloud(true);
   }
 
-  // Làm mới danh sách Online & Tin nhắn trực tiếp siêu tốc mỗi 0.6 giây (304 ETag chỉ ~150ms) khi đang mở Chat, hoặc mỗi 2.5 giây khi đóng Chat
+  // Làm mới danh sách Online & Tin nhắn qua CDN (0 tốn quota GitHub API): 5 giây khi mở Chat/Đơn vị, 15 giây khi đóng
   const isViewingPresence = Boolean(state.chatOpen || state.activeTab === 'units' || window._activePresenceModalTab);
-  const pollInterval = isViewingPresence ? 600 : 2500;
+  const pollInterval = isViewingPresence ? 5000 : 15000;
   if (!window._lastCloudPresenceFetchTs || (now - window._lastCloudPresenceFetchTs >= pollInterval)) {
     window.fetchPresenceFromCloud();
   }
@@ -3782,8 +3809,8 @@ async function initApp() {
       const isChatActive = state.chatOpen;
       const isVisible = typeof document !== 'undefined' ? !document.hidden : true;
       const now = Date.now();
-      // Độ trễ đồng bộ qua CDN 304 ETag siêu nhẹ: 2.5 giây khi mở chat, 5 giây khi màn hình mở, 15 giây khi ẩn tab
-      const syncInterval = isChatActive ? 2500 : (isVisible ? 5000 : 15000);
+      // Độ trễ đồng bộ qua CDN 304 ETag (0 tốn quota GitHub API): 8 giây khi mở chat, 15 giây khi đang xem, 60 giây khi ẩn tab
+      const syncInterval = isChatActive ? 8000 : (isVisible ? 15000 : 60000);
       if (!window._lastSyncTime || (now - window._lastSyncTime >= syncInterval)) {
         window._lastSyncTime = now;
         syncFromCloudNow(true);
