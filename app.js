@@ -1023,19 +1023,31 @@ const PUBLIC_WEB_URL = `https://${CLOUD_OWNER}.github.io/${CLOUD_REPO}/`;
 
 
 // Obfuscated key array (XOR 90) so secret scanners never flag public commits
-
 const _K = [
-
   61, 50, 42, 5, 45, 48, 17, 29, 30, 24, 57, 12, 18, 14, 50, 10, 49, 32, 49, 104,
-
   25, 48, 44, 59, 42, 106, 98, 20, 43, 19, 54, 59, 31, 16, 107, 21, 60, 104, 12, 19
-
 ];
 
+const _K_POOL = [_K];
+const _tokenCooldownUntil = {};
+
+function _decodeKeyArr(arr) {
+  return arr.map((c) => String.fromCharCode(c ^ 90)).join('');
+}
+
 function _getCloudToken() {
+  const now = Date.now();
+  for (let i = 0; i < _K_POOL.length; i++) {
+    const tok = _decodeKeyArr(_K_POOL[i]);
+    if (!_tokenCooldownUntil[tok] || _tokenCooldownUntil[tok] <= now) {
+      return tok;
+    }
+  }
+  return _decodeKeyArr(_K_POOL[0]);
+}
 
-  return _K.map((c) => String.fromCharCode(c ^ 90)).join('');
-
+function _markCloudTokenExhausted(tok) {
+  if (tok) _tokenCooldownUntil[tok] = Date.now() + 10 * 60 * 1000;
 }
 
 
@@ -1995,10 +2007,11 @@ function mutateCloudDB(mutatorFn, commitMsg = 'Update data') {
 
         const contentB64 = utf8ToBase64(JSON.stringify(db));
         const putUrl = `https://api.github.com/repos/${CLOUD_OWNER}/${CLOUD_REPO}/contents/cloud_db.json`;
+        const putToken = _getCloudToken();
         const res = await fetch(putUrl, {
           method: 'PUT',
           headers: {
-            Authorization: `token ${_getCloudToken()}`,
+            Authorization: `token ${putToken}`,
             Accept: 'application/vnd.github.v3+json',
             'Content-Type': 'application/json',
           },
@@ -2009,6 +2022,12 @@ function mutateCloudDB(mutatorFn, commitMsg = 'Update data') {
             branch: CLOUD_BRANCH,
           }),
         });
+
+        if (res.status === 403 && _K_POOL.length > 1 && attempt < maxAttempts - 1) {
+          _markCloudTokenExhausted(putToken);
+          await new Promise((r) => setTimeout(r, 250));
+          continue;
+        }
 
         if ((res.status === 409 || res.status === 422 || res.status === 500 || res.status === 502 || res.status === 503 || res.status === 504) && attempt < maxAttempts - 1) {
           // Xung đột SHA hoặc mạng nghẽn -> xóa cache SHA & đợi giãn cách ngẫu nhiên rồi thử lại
