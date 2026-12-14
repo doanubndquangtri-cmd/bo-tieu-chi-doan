@@ -2626,13 +2626,13 @@ window.syncPresenceToCloud = function(isOnline = true, targetUser = null) {
         data[myId] = data[myId] && typeof data[myId] === 'object' ? data[myId] : {};
         data[myId].sessions = data[myId].sessions && typeof data[myId].sessions === 'object' ? data[myId].sessions : {};
 
-        // Dọn các session quá hạn > 7 phút trên toàn bộ các đơn vị
+        // Dọn các session quá hạn > 10 phút trên toàn bộ các đơn vị
         Object.keys(data).forEach(uKey => {
           if (uKey.startsWith('_')) return;
           const uEntry = data[uKey];
           if (uEntry && uEntry.sessions && typeof uEntry.sessions === 'object') {
             Object.keys(uEntry.sessions).forEach(k => {
-              if (now - (Number(uEntry.sessions[k] && uEntry.sessions[k].ts) || 0) > 420000) {
+              if (now - (Number(uEntry.sessions[k] && uEntry.sessions[k].ts) || 0) > 600000) {
                 delete uEntry.sessions[k];
               }
             });
@@ -2737,10 +2737,14 @@ window.recordMyPresence = function(force = false, justJoined = false) {
   state.onlinePresence[myId] = now;
   if (state.realtimeOffline) delete state.realtimeOffline[myId];
 
-  // Đồng bộ lên nhánh presence-data mỗi 3 phút (180s) khi tab đang mở (giảm 75% lượt gọi GitHub API)
+  // Đồng bộ lên nhánh presence-data mỗi 5 phút (300s) khi tab đang mở + khóa localStorage chống trùng giữa nhiều tab trên cùng 1 máy
   const isTabVisible = typeof document === 'undefined' ? true : !document.hidden;
-  if (force || (isTabVisible && (!window._lastCloudPresenceWriteTs || (now - window._lastCloudPresenceWriteTs >= 180000)))) {
+  let sharedPresencePutTs = 0;
+  try { sharedPresencePutTs = Number(localStorage.getItem('doan2026_last_presence_put_ts') || 0); } catch (e) {}
+  const lastPutTs = Math.max(window._lastCloudPresenceWriteTs || 0, sharedPresencePutTs);
+  if (force || (isTabVisible && (now - lastPutTs >= 300000))) {
     window._lastCloudPresenceWriteTs = now;
+    try { localStorage.setItem('doan2026_last_presence_put_ts', String(now)); } catch (e) {}
     window.syncPresenceToCloud(true);
   }
 
