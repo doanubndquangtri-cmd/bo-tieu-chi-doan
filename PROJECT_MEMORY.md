@@ -338,7 +338,7 @@
          - **42. Chuẩn hóa 100% thời gian toàn ứng dụng theo múi giờ Việt Nam (`Asia/Ho_Chi_Minh`, GMT+7) (09/12/2026)**:
            - Bổ sung `getVietnamNowParts()` cho `nowISO()` và `todayISO()` trong `app.js`, chuẩn hóa `_isLanToaBoardExpired` (`+07:00`), `_fbRefDate`, và `targetDate`.
            - Đồng bộ quy đổi múi giờ Việt Nam (`GMT+7`) trong `H:\KINI_AI\backend\fb_checker.py` cho cả Facebook (`data-utime`, `article:published_time` ISO) và Threads (`America/Los_Angeles` → `GMT+7`).
-         - **43. Chuyển thanh `⏰ Tiêu chí sắp hết hạn (24h tới)` sang tab `📤 Nộp Báo Cáo`, thêm nút nhắc hạn & tự động thông báo trước hạn `24h / 12h / 1h` (14/12/2026)**:
-           - Di chuyển `renderExecutiveMiniDashboard` từ `Bảng Xếp Hạng` sang đầu tab `📤 Nộp Báo Cáo` (cả bản Bảng Desktop và bản Thẻ Mobile).
-           - Thêm nút **`🔔 Nhắc hạn ngay`** (`sendUpcomingCriteriaRemindersNow`) cho Admin và nâng cấp `sendFbSheetSmartReminders` để đều bắn kèm **Web Push** ra điện thoại/máy tính các cơ sở Đoàn.
+         - **43. Chuyển thanh `⏰ Tiêu chí sắp hết hạn (24h tới)` sang tab `📤 Nộp Báo Cáo` & `📊 Theo Dõi Báo Cáo`, thêm nút nhắc hạn từng đơn vị & tự động thông báo trước hạn `24h / 12h / 1h` (14/12/2026)**:
+           - Di chuyển `renderExecutiveMiniDashboard` từ `Bảng Xếp Hạng` sang đầu tab `📤 Nộp Báo Cáo` (Bảng & Thẻ Mobile) và đầu tab `📊 Theo Dõi Báo Cáo` (để Admin thấy trực tiếp ngay trên màn hình quản trị).
+           - Thêm nút **`🔔 Nhắc hạn từng đơn vị`** (`sendUpcomingCriteriaRemindersNow`) gửi chuông & Web Push riêng tới từng đơn vị còn thiếu, và đưa nút **`🔔 Nhắc hạn ĐV`** (`sendFbSheetSmartReminders`) ra thẳng thanh tiêu đề tab `🔗 Lệnh lan tỏa`.
            - Bổ sung `checkAndRunAutoDeadlineAlerts` (lưu cờ chống gửi trùng `db.auto_deadline_alerts_sent` cho từng mốc `24h`, `12h`, `1h`): mốc **`24h`** gửi thông báo chung toàn khối; mốc **`12h`** và **`1h`** lọc riêng các đơn vị chưa nộp/chưa có điểm để gửi chuông `🔔` và Web Push riêng cho từng đơn vị còn thiếu.

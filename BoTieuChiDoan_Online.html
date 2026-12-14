@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <!-- Tối ưu tốc độ mở trang cực hạn (0ms): Preload tài nguyên trọng yếu -->
-  <link rel="preload" href="./app.js?v=20261119_chat_1797219612214" as="script" />
-  <link rel="preload" href="./styles.css?v=20261119_chat_1797219612214" as="style" />
+  <link rel="preload" href="./app.js?v=20261119_chat_1797221375440" as="script" />
+  <link rel="preload" href="./styles.css?v=20261119_chat_1797221375440" as="style" />
   <title>Bộ tiêu chí các tổ chức cơ sở Đoàn trực thuộc Đoàn UBND tỉnh - Hệ thống Quản lý & Tổng hợp Bộ Tiêu chí</title>
   
   <!-- PWA & Mobile Web App Meta Tags -->
@@ -17835,6 +17835,8 @@ function renderAdminReportsTab() {
         🌐 <b>Tính năng Công Khai & Minh Bạch Toàn Khối:</b> Tất cả các cơ sở Đoàn đều có thể theo dõi tiến độ nộp báo cáo và xem hồ sơ minh chứng của các đơn vị.
       </div>
     </div>
+
+    ${subMode === 'matrix' && typeof renderExecutiveMiniDashboard === 'function' ? renderExecutiveMiniDashboard() : ''}
 
     <!-- THANH ĐIỀU HƯỚNG CHỌN BẢNG RÕ RÀNG TRỰC TIẾP TRÊN TRANG (CHỈ CÒN 2 BẢNG) -->
     <div class="reports-subnav-bar" style="background:#ffffff; border:1.5px solid #cbd5e1; border-radius:8px; padding:6px 12px; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; box-shadow:0 1px 3px rgba(0,0,0,0.04);">
@@ -46620,6 +46622,9 @@ function renderFbSheetHubTab() {
             <button type="button" class="btn btn-sm" onclick="triggerFbSheetScan('pending')" ${state.fbSheetLoading || !webAppUrl ? 'disabled' : ''} style="background:rgba(255,255,255,0.18); border:1px solid rgba(255,255,255,0.38); color:#fff; font-weight:700; border-radius:8px; padding:6px 11px; cursor:pointer;" title="Quét &amp; thẩm định các link mới chưa quét">
               🚀 Quét link mới
             </button>
+            <button type="button" class="btn btn-sm" onclick="sendFbSheetSmartReminders()" ${!units.length ? 'disabled' : ''} style="background:#f59e0b; border:none; color:#fff; font-weight:800; border-radius:8px; padding:6px 11px; cursor:pointer;" title="Gửi chuông &amp; Push nhắc hạn riêng từng đơn vị chưa nộp đủ link">
+              🔔 Nhắc hạn ĐV
+            </button>
           ` : ''}
           <button type="button" class="btn btn-sm" onclick="openLanToaHistoryModal()" style="background:rgba(255,255,255,0.18); border:1px solid rgba(255,255,255,0.38); color:#fff; font-weight:700; border-radius:8px; padding:6px 11px; cursor:pointer;" title="Xem lịch sử các đợt Lệnh lan tỏa &amp; tải 2 file minh chứng">
             📜 Lịch sử (${(state.lanToaHistory || []).length})
@@ -49031,8 +49036,8 @@ function renderExecutiveMiniDashboard(rankings) {
         ${isAdminActor ? `
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             <span style="font-size:11px; color:#64748b; font-weight:600;" title="Hệ thống tự động nhắc trước hạn 24h, 12h và 1h">🤖 Tự nhắc: 24h / 12h / 1h</span>
-            <button type="button" onclick="sendUpcomingCriteriaRemindersNow()" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:none; border-radius:7px; padding:4px 10px; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap;" title="Gửi ngay thông báo chuông + Push nhắc các đơn vị chưa nộp trước hạn">
-              🔔 Nhắc hạn ngay
+            <button type="button" onclick="sendUpcomingCriteriaRemindersNow()" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:none; border-radius:7px; padding:4px 10px; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap;" title="Gửi ngay thông báo chuông + Push nhắc riêng từng đơn vị chưa nộp trước hạn">
+              🔔 Nhắc hạn từng đơn vị
             </button>
           </div>
         ` : ''}
@@ -49064,46 +49069,60 @@ window.sendUpcomingCriteriaRemindersNow = async function () {
   if (!confirm(`Gửi thông báo nhắc hạn ngay (kèm Web Push về điện thoại/máy tính) cho các cơ sở Đoàn chưa hoàn thành:\n${labels}?`)) {
     return;
   }
-  let sentPushCount = 0;
+  let sentUnitIds = [];
   await mutateCloudDB(db => {
     if (!Array.isArray(db.notifications)) db.notifications = [];
     const units = (db.units || []).filter(u => u && u.role === 'unit');
     const scores = db.scores || [];
-    const missingUnitIds = new Set();
+    const unitMissingMap = {};
     targetCrits.forEach(c => {
       units.forEach(u => {
         const sc = scores.find(s => Number(s.unit_id) === Number(u.id) && Number(s.criterion_id) === Number(c.id));
         const hasProof = sc && Boolean((sc.files && sc.files.length > 0) || sc.file_path || sc.report_content || sc.evidence_link);
         const hasScore = sc && sc.score !== null && sc.score !== undefined && sc.score !== '' && !isNaN(Number(sc.score)) && sc.approval_status !== 'rejected';
-        if (!hasProof && !hasScore) missingUnitIds.add(u.id);
+        if (!hasProof && !hasScore) {
+          if (!unitMissingMap[u.id]) unitMissingMap[u.id] = { unit: u, crits: [] };
+          unitMissingMap[u.id].crits.push(c.col_label || c.title);
+        }
       });
     });
-    const critSummary = targetCrits.map(c => c.col_label || c.title).join(', ');
-    db.notifications.unshift({
-      id: 'rem_manual_' + Date.now(),
-      type: 'deadline_reminder',
-      target_role: 'unit',
-      title: `⏰ Nhắc hạn nộp tiêu chí: ${critSummary}`,
-      content: `Ban Thường vụ nhắc các cơ sở Đoàn chưa hoàn thành khẩn trương nộp minh chứng/báo cáo trước hạn (${labels}).`,
-      submitted_at: nowISO(),
-      read: true,
-      read_by_units: [],
-      created_at: nowISO()
+    const missingEntries = Object.values(unitMissingMap);
+    missingEntries.forEach((entry, idx) => {
+      const u = entry.unit;
+      const listTxt = entry.crits.join(', ');
+      db.notifications.unshift({
+        id: `rem_manual_u${u.id}_${Date.now()}_${idx}`,
+        type: 'deadline_reminder',
+        target_unit_id: u.id,
+        unit_name: u.unit_name,
+        title: `⏰ Nhắc hạn riêng: ${listTxt}`,
+        content: `Đơn vị ${u.unit_name} chưa hoàn thành: ${listTxt}. Vui lòng khẩn trương nộp minh chứng/báo cáo trước hạn (${labels})!`,
+        submitted_at: nowISO(),
+        read_by: [],
+        created_at: nowISO()
+      });
     });
     if (db.notifications.length > 200) db.notifications.length = 200;
-    sentPushCount = missingUnitIds.size;
-    recordAdminAuditLog(db, 'Nhắc hạn tiêu chí', `Gửi nhắc hạn ngay cho ${targetCrits.length} tiêu chí (${sentPushCount} đơn vị chưa hoàn thành).`);
-  }, `Manual deadline reminder`);
+    sentUnitIds = missingEntries.map(e => ({ id: e.unit.id, crits: e.crits.join(', ') }));
+    recordAdminAuditLog(db, 'Nhắc hạn từng đơn vị', `Gửi nhắc hạn riêng tới ${sentUnitIds.length} đơn vị chưa hoàn thành (${targetCrits.length} tiêu chí).`);
+  }, `Manual targeted deadline reminder`);
+
+  if (sentUnitIds.length === 0) {
+    if (typeof showToast === 'function') showToast('🎉 Cả 40 đơn vị đều đã hoàn thành các tiêu chí sắp hết hạn!', 'success');
+    return;
+  }
 
   if (window.WebPushManager && typeof window.WebPushManager.sendPushNotification === 'function') {
-    window.WebPushManager.sendPushNotification({
-      title: '⏰ Nhắc Hạn Nộp Tiêu Chí',
-      message: `Khẩn trương hoàn thành trước hạn: ${labels}`,
-      targetRole: 'unit',
-      url: './'
-    }).catch(() => {});
+    sentUnitIds.forEach(item => {
+      window.WebPushManager.sendPushNotification({
+        title: `⏰ Nhắc hạn nộp tiêu chí: ${item.crits}`,
+        message: `Đơn vị chưa hoàn thành ${item.crits}. Vui lòng nộp trước hạn (${labels})!`,
+        targetUnitId: item.id,
+        url: './'
+      }).catch(() => {});
+    });
   }
-  if (typeof showToast === 'function') showToast(`🔔 Đã gửi thông báo nhắc hạn & Web Push tới các cơ sở Đoàn!`, 'success');
+  if (typeof showToast === 'function') showToast(`🔔 Đã gửi nhắc hạn riêng & Web Push tới ${sentUnitIds.length} đơn vị chưa nộp!`, 'success');
 };
 
 window.checkAndRunAutoDeadlineAlerts = async function () {
@@ -50043,7 +50062,7 @@ window.importLanToaScoresFromExcelFile = async function (critId, file) {
 </script>
   <script>
     // 0. Tự động kiểm tra bản cập nhật và dọn sạch cache cũ trên điện thoại / App PWA
-    const CURRENT_BUILD_TS = 1797219612214;
+    const CURRENT_BUILD_TS = 1797221375440;
     (async function autoUpdatePWA() {
       try {
         const lastTs = Number(localStorage.getItem('doan2026_pwa_ts')) || 0;
