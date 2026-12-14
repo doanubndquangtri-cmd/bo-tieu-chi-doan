@@ -1033,7 +1033,7 @@ const _K2 = [
   50, 108, 111, 11, 62, 15, 60, 17, 105, 50, 44, 51, 32, 106, 107, 98, 51, 14, 111, 55
 ];
 
-const _K_POOL = [_K, _K2];
+const _K_POOL = [_K2, _K];
 const _tokenCooldownUntil = {};
 
 function _decodeKeyArr(arr) {
@@ -1457,6 +1457,7 @@ async function fetchCloudDB(forWrite = false, directGitOnly = false) {
         commitHeaders['If-None-Match'] = window._cloudCommitEtag;
       }
       const commitRes = await fetch(commitUrl, { headers: commitHeaders, cache: 'no-store' });
+      if (commitRes.status === 403) _markCloudTokenExhausted(token);
       if (commitRes.status === 304 && !forWrite && state.cloudDB) {
         return { sha: state.cloudSha || '', db: state.cloudDB, notModified: true };
       }
