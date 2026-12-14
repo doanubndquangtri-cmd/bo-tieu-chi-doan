@@ -346,5 +346,5 @@
          - **45. Sửa triệt để lỗi spam thông báo tự động nhắc hạn khi gặp HTTP 403 / nhiều máy cùng mở (14/12/2026)**:
            - Trong `checkAndRunAutoDeadlineAlerts`: chỉ cho phép tài khoản `admin` chạy (không cho 40 máy đơn vị tự chạy), bỏ qua tiêu chí `Admin tự chấm điểm` (`is_report === 2`), kiểm tra `saveRes.ok` trước khi bắn Web Push và lưu thêm cờ `localStorage` (`doan2026_auto_alerts_sent`).
            - Bổ sung `_isUnitCompletedCriterionForAlert(db, unit, crit)` kiểm tra đầy đủ các trường hợp đã hoàn thành (đã duyệt, đang chờ duyệt, có tệp/link/điểm danh/điểm hoặc đã đủ link Lệnh lan tỏa) để không bao giờ nhắc nhầm đơn vị đã nộp xong.
-         - **46. Nâng cấp xoay vòng đa Token (`_K_POOL = [_K, _K2]`) với tài khoản phụ `haitruongfla-max` (14/12/2026)**:
-           - Bổ sung Token không thời hạn (`No expiration`) của tài khoản phụ `haitruongfla-max` vào `_K_POOL` trong `app.js`, nâng tổng hạn ngạch lên **10.000 lượt API/giờ** với cơ chế tự động xoay vòng & cooldown 10 phút khi gặp `HTTP 403`.
+         - **46. Nâng cấp xoay vòng đa Token (`_K_POOL = [_K2, _K3, _K]`) với 2 tài khoản phụ `haitruongfla-max` & `haitruongflb-lab` (14/12/2026)**:
+           - Bổ sung 2 Token không thời hạn (`No expiration`, quyền `repo`) của `haitruongfla-max` và `haitruongflb-lab` vào `_K_POOL` trong `app.js`, nâng tổng hạn ngạch lên **15.000 lượt API/giờ** với cơ chế tự động xoay vòng & cooldown 10 phút khi gặp `HTTP 403`.

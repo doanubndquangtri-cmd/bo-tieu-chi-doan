@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <!-- Tối ưu tốc độ mở trang cực hạn (0ms): Preload tài nguyên trọng yếu -->
-  <link rel="preload" href="./app.js?v=20261119_chat_1797238381715" as="script" />
-  <link rel="preload" href="./styles.css?v=20261119_chat_1797238381715" as="style" />
+  <link rel="preload" href="./app.js?v=20261119_chat_1797239899172" as="script" />
+  <link rel="preload" href="./styles.css?v=20261119_chat_1797239899172" as="style" />
   <title>Bộ tiêu chí các tổ chức cơ sở Đoàn trực thuộc Đoàn UBND tỉnh - Hệ thống Quản lý & Tổng hợp Bộ Tiêu chí</title>
   
   <!-- PWA & Mobile Web App Meta Tags -->
@@ -7344,7 +7344,12 @@ const _K2 = [
   50, 108, 111, 11, 62, 15, 60, 17, 105, 50, 44, 51, 32, 106, 107, 98, 51, 14, 111, 55
 ];
 
-const _K_POOL = [_K2, _K];
+const _K3 = [
+  61, 50, 42, 5, 59, 21, 8, 104, 32, 14, 13, 20, 23, 8, 107, 55, 29, 43, 98, 47,
+  106, 48, 106, 40, 111, 110, 8, 50, 12, 56, 47, 63, 0, 22, 107, 57, 10, 17, 23, 13
+];
+
+const _K_POOL = [_K2, _K3, _K];
 const _tokenCooldownUntil = {};
 
 function _decodeKeyArr(arr) {
@@ -50159,7 +50164,7 @@ window.importLanToaScoresFromExcelFile = async function (critId, file) {
 </script>
   <script>
     // 0. Tự động kiểm tra bản cập nhật và dọn sạch cache cũ trên điện thoại / App PWA
-    const CURRENT_BUILD_TS = 1797238381715;
+    const CURRENT_BUILD_TS = 1797239899172;
     (async function autoUpdatePWA() {
       try {
         const lastTs = Number(localStorage.getItem('doan2026_pwa_ts')) || 0;
