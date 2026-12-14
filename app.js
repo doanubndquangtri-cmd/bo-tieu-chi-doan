@@ -42828,23 +42828,52 @@ window.checkAndRunAutoDeadlineAlerts = async function () {
   await mutateCloudDB(db => {
     db.auto_deadline_alerts_sent = db.auto_deadline_alerts_sent || {};
     db.notifications = db.notifications || [];
+    const allUnits = (db.units || []).filter(u => u && u.role === 'unit');
+    const allScores = db.scores || [];
     toSend.forEach(item => {
       if (db.auto_deadline_alerts_sent[item.alertKey]) return;
       db.auto_deadline_alerts_sent[item.alertKey] = nowISO();
       const c = item.crit;
       const dlText = `${c.deadline_time || '17:00'} ngày ${c.deadline}`;
-      db.notifications.unshift({
-        id: 'rem_auto_' + item.alertKey + '_' + Date.now(),
-        type: 'deadline_reminder',
-        target_role: 'unit',
-        title: `⏰ Sắp hết hạn (${item.milestone.key}): ${c.col_label || ''} — ${c.title || ''}`,
-        content: `Tiêu chí ${c.col_label || ''} ${item.milestone.label} là đến hạn (${dlText}). Các cơ sở Đoàn chưa nộp vui lòng hoàn thành ngay!`,
-        submitted_at: nowISO(),
-        read: true,
-        read_by_units: [],
-        created_at: nowISO()
-      });
-      actuallySent.push(item);
+      if (item.milestone.key === '24h') {
+        // Mốc 24h: nhắc chung toàn khối
+        db.notifications.unshift({
+          id: 'rem_auto_' + item.alertKey + '_' + Date.now(),
+          type: 'deadline_reminder',
+          target_role: 'unit',
+          title: `⏰ Sắp hết hạn (24h): ${c.col_label || ''} — ${c.title || ''}`,
+          content: `Tiêu chí ${c.col_label || ''} còn dưới 24 giờ là đến hạn (${dlText}). Các cơ sở Đoàn chưa nộp vui lòng hoàn thành đúng hạn!`,
+          submitted_at: nowISO(),
+          read: true,
+          read_by_units: [],
+          created_at: nowISO()
+        });
+        actuallySent.push({ ...item, mode: 'broadcast' });
+      } else {
+        // Mốc 12h và 1h: chỉ nhắc riêng từng cơ sở Đoàn chưa nộp / chưa có điểm
+        const missingUnits = allUnits.filter(u => {
+          const sc = allScores.find(s => Number(s.unit_id) === Number(u.id) && Number(s.criterion_id) === Number(c.id));
+          const hasProof = sc && Boolean((sc.files && sc.files.length > 0) || sc.file_path || sc.report_content || sc.evidence_link);
+          const hasScore = sc && sc.score !== null && sc.score !== undefined && sc.score !== '' && !isNaN(Number(sc.score)) && sc.approval_status !== 'rejected';
+          return !hasProof && !hasScore;
+        });
+        missingUnits.forEach((u, idx) => {
+          db.notifications.unshift({
+            id: `rem_auto_${item.alertKey}_u${u.id}_${Date.now()}_${idx}`,
+            type: 'deadline_reminder',
+            target_unit_id: u.id,
+            unit_name: u.unit_name,
+            title: `⏰ Nhắc riêng (${item.milestone.key}): ${c.col_label || ''} — ${c.title || ''}`,
+            content: `Đơn vị ${u.unit_name} chưa nộp/chưa hoàn thành ${c.col_label || ''}. Hiện ${item.milestone.label} là hết hạn (${dlText}), vui lòng hoàn thành ngay!`,
+            submitted_at: nowISO(),
+            read_by: [],
+            created_at: nowISO()
+          });
+        });
+        if (missingUnits.length > 0) {
+          actuallySent.push({ ...item, mode: 'targeted', targetUnitIds: missingUnits.map(u => u.id) });
+        }
+      }
     });
     if (db.notifications.length > 200) db.notifications.length = 200;
   }, `Auto deadline reminder (${toSend.map(x => x.alertKey).join(', ')})`);
@@ -42852,12 +42881,23 @@ window.checkAndRunAutoDeadlineAlerts = async function () {
   if (actuallySent.length > 0 && window.WebPushManager && typeof window.WebPushManager.sendPushNotification === 'function') {
     actuallySent.forEach(item => {
       const c = item.crit;
-      window.WebPushManager.sendPushNotification({
-        title: `⏰ Sắp hết hạn (${item.milestone.key}): ${c.col_label || ''}`,
-        message: `${c.title || ''} (${item.milestone.label}, hạn ${c.deadline_time || '17:00'} ${c.deadline})`,
-        targetRole: 'unit',
-        url: './'
-      }).catch(() => {});
+      if (item.mode === 'broadcast') {
+        window.WebPushManager.sendPushNotification({
+          title: `⏰ Sắp hết hạn (24h): ${c.col_label || ''}`,
+          message: `${c.title || ''} (${item.milestone.label}, hạn ${c.deadline_time || '17:00'} ${c.deadline})`,
+          targetRole: 'unit',
+          url: './'
+        }).catch(() => {});
+      } else if (Array.isArray(item.targetUnitIds)) {
+        item.targetUnitIds.forEach(uid => {
+          window.WebPushManager.sendPushNotification({
+            title: `⏰ Nhắc riêng (${item.milestone.key}): ${c.col_label || ''}`,
+            message: `Đơn vị chưa hoàn thành ${c.col_label || ''} (${item.milestone.label}, hạn ${c.deadline_time || '17:00'} ${c.deadline})`,
+            targetUnitId: uid,
+            url: './'
+          }).catch(() => {});
+        });
+      }
     });
   }
 };

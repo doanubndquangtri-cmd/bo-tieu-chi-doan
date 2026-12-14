@@ -341,4 +341,4 @@
          - **43. Chuyển thanh `⏰ Tiêu chí sắp hết hạn (24h tới)` sang tab `📤 Nộp Báo Cáo`, thêm nút nhắc hạn & tự động thông báo trước hạn `24h / 12h / 1h` (14/12/2026)**:
            - Di chuyển `renderExecutiveMiniDashboard` từ `Bảng Xếp Hạng` sang đầu tab `📤 Nộp Báo Cáo` (cả bản Bảng Desktop và bản Thẻ Mobile).
            - Thêm nút **`🔔 Nhắc hạn ngay`** (`sendUpcomingCriteriaRemindersNow`) cho Admin và nâng cấp `sendFbSheetSmartReminders` để đều bắn kèm **Web Push** ra điện thoại/máy tính các cơ sở Đoàn.
-           - Bổ sung `checkAndRunAutoDeadlineAlerts` (lưu cờ chống gửi trùng `db.auto_deadline_alerts_sent` cho từng mốc `24h`, `12h`, `1h`) tự động ghi chuông `🔔` và bắn Web Push khi có tiêu chí sắp hết hạn ở 3 mốc thời gian trên.
+           - Bổ sung `checkAndRunAutoDeadlineAlerts` (lưu cờ chống gửi trùng `db.auto_deadline_alerts_sent` cho từng mốc `24h`, `12h`, `1h`): mốc **`24h`** gửi thông báo chung toàn khối; mốc **`12h`** và **`1h`** lọc riêng các đơn vị chưa nộp/chưa có điểm để gửi chuông `🔔` và Web Push riêng cho từng đơn vị còn thiếu.
