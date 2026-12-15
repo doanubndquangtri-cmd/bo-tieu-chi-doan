@@ -42766,6 +42766,16 @@ window.toggleFbSheetToolsMenu = function (btnEl, ev, isAdmin, unitCount) {
 /* ==========================================================================
    GIAI ĐOẠN 2: DASHBOARD MINI ĐIỀU HÀNH & XUẤT BÁO CÁO TỔNG KẾT 1 CHẠM
    ========================================================================== */
+function _getAutoReminderHoursList() {
+  const raw = state.settings && state.settings.auto_reminder_hours ? String(state.settings.auto_reminder_hours) : '';
+  const nums = raw
+    .split(/[,;\s]+/)
+    .map(x => Number(x.replace(/h$/i, '').trim()))
+    .filter(n => !isNaN(n) && n > 0 && n <= 720);
+  const uniq = Array.from(new Set(nums.length > 0 ? nums : [24, 12, 1])).sort((a, b) => b - a);
+  return uniq;
+}
+
 function renderExecutiveMiniDashboard(rankings) {
   const now = new Date();
   const in24h = new Date(now.getTime() + 24 * 3600 * 1000);
@@ -42775,6 +42785,7 @@ function renderExecutiveMiniDashboard(rankings) {
     return !isNaN(dl.getTime()) && dl >= now && dl <= in24h;
   });
   const isAdminActor = Boolean(state.user && (state.user.role === 'admin' || state.isAdminPreview));
+  const remLabel = _getAutoReminderHoursList().map(h => `${h}h`).join(' / ');
 
   return `
     <div style="flex-shrink:0; padding:7px 14px; background:#f8fafc; border-bottom:1px solid #e2e8f0; margin-bottom:8px; border-radius:8px;">
@@ -42794,8 +42805,10 @@ function renderExecutiveMiniDashboard(rankings) {
         </div>
         ${isAdminActor ? `
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <span style="font-size:11px; color:#64748b; font-weight:600;" title="Hệ thống tự động nhắc trước hạn 24h, 12h và 1h">🤖 Tự nhắc: 24h / 12h / 1h</span>
-            <button type="button" onclick="sendUpcomingCriteriaRemindersNow()" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:none; border-radius:7px; padding:4px 10px; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap;" title="Gửi ngay thông báo chuông + Push nhắc riêng từng đơn vị chưa nộp trước hạn">
+            <button type="button" onclick="openAutoReminderHoursModal()" style="background:#f1f5f9; border:1px solid #cbd5e1; color:#334155; border-radius:7px; padding:4px 8px; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap;" title="Bấm để tự nhập/sửa các mốc giờ tự động nhắc trước hạn">
+              🤖 Tự nhắc: ${escapeHtml(remLabel)} ⚙️
+            </button>
+            <button type="button" onclick="sendUpcomingCriteriaRemindersNow()" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:none; border-radius:7px; padding:4px 10px; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap;" title="Chọn tiêu chí &amp; gửi ngay thông báo chuông + Push nhắc riêng từng đơn vị chưa nộp">
               🔔 Nhắc hạn từng đơn vị
             </button>
           </div>
@@ -42804,6 +42817,60 @@ function renderExecutiveMiniDashboard(rankings) {
     </div>
   `;
 }
+
+window.openAutoReminderHoursModal = function () {
+  const modalRoot = document.getElementById('modal-root');
+  if (!modalRoot) return;
+  const curStr = _getAutoReminderHoursList().join(', ');
+  modalRoot.innerHTML = `
+    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()" style="z-index:100000010;">
+      <div class="modal-box" style="max-width:440px; width:94%; padding:0; overflow:hidden; border-radius:12px;">
+        <div class="modal-header" style="background:linear-gradient(135deg,#0284c7,#0369a1); color:#fff; padding:12px 16px; display:flex; justify-content:space-between; align-items:center;">
+          <div style="font-weight:800; font-size:14.5px;">🤖 Cài Đặt Giờ Tự Động Nhắc Hạn</div>
+          <button type="button" onclick="closeModal()" style="background:none; border:none; color:#fff; font-size:18px; cursor:pointer;">✕</button>
+        </div>
+        <div style="padding:14px 16px; display:flex; flex-direction:column; gap:10px; font-size:13px;">
+          <div>
+            <label style="display:block; font-weight:700; color:#1e293b; margin-bottom:5px;">Nhập các mốc giờ nhắc trước khi hết hạn (cách nhau dấu phẩy):</label>
+            <input type="text" id="auto-reminder-hours-input" value="${escapeHtml(curStr)}" placeholder="Ví dụ: 24, 12, 1 hoặc 48, 12, 3, 0.5" style="width:100%; box-sizing:border-box; padding:8px 10px; border:1.5px solid #cbd5e1; border-radius:7px; font-size:13.5px; font-weight:700;" />
+          </div>
+          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:9px 11px; font-size:12px; color:#475569; line-height:1.45;">
+            • <b>Mốc từ 24h trở lên</b> (vd: <code>24</code>, <code>48</code>): Gửi nhắc chung toàn khối.<br/>
+            • <b>Mốc dưới 24h</b> (vd: <code>12</code>, <code>6</code>, <code>2</code>, <code>1</code>, <code>0.5</code>): Lọc <b>nhắc riêng từng đơn vị chưa nộp</b>.<br/>
+            • Có thể nhập số lẻ theo giờ (ví dụ <code>0.5</code> = 30 phút).
+          </div>
+        </div>
+        <div style="padding:10px 16px; background:#f8fafc; border-top:1px solid #e2e8f0; display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-sm btn-outline" onclick="closeModal()">Hủy</button>
+          <button type="button" class="btn btn-sm btn-primary" onclick="saveAutoReminderHoursConfig()" style="font-weight:700;">💾 Lưu cấu hình</button>
+        </div>
+      </div>
+    </div>
+  `;
+};
+
+window.saveAutoReminderHoursConfig = async function () {
+  const raw = (document.getElementById('auto-reminder-hours-input') || {}).value || '';
+  const nums = raw
+    .split(/[,;\s]+/)
+    .map(x => Number(x.replace(/h$/i, '').trim()))
+    .filter(n => !isNaN(n) && n > 0 && n <= 720);
+  if (nums.length === 0) {
+    if (typeof showToast === 'function') showToast('Vui lòng nhập ít nhất 1 số giờ hợp lệ (lớn hơn 0, vd: 24, 12, 1)!', 'warning');
+    return;
+  }
+  const cleanStr = Array.from(new Set(nums)).sort((a, b) => b - a).join(', ');
+  closeModal();
+  const res = await mutateCloudDB(db => {
+    db.settings = db.settings || {};
+    db.settings.auto_reminder_hours = cleanStr;
+    recordAdminAuditLog(db, 'Cấu hình tự nhắc hạn', `Đặt các mốc tự động nhắc hạn: ${cleanStr} giờ.`);
+  }, `Update auto reminder hours: ${cleanStr}`);
+  if (res && res.ok) {
+    if (typeof showToast === 'function') showToast(`✅ Đã lưu mốc tự động nhắc hạn: ${cleanStr.split(', ').map(h => h + 'h').join(' / ')}`, 'success');
+    renderApp();
+  }
+};
 
 function _isUnitCompletedCriterionForAlert(db, unit, crit) {
   if (!db || !unit || !crit) return true;
@@ -43026,11 +43093,20 @@ window.checkAndRunAutoDeadlineAlerts = async function () {
   let localSentMap = {};
   try { localSentMap = JSON.parse(localStorage.getItem('doan2026_auto_alerts_sent') || '{}') || {}; } catch (e) {}
 
-  const milestones = [
-    { key: '1h', maxH: 1, minH: 0, label: 'chỉ còn dưới 1 giờ' },
-    { key: '12h', maxH: 12, minH: 1, label: 'còn dưới 12 giờ' },
-    { key: '24h', maxH: 24, minH: 12, label: 'còn dưới 24 giờ' }
-  ];
+  const customHoursAsc = _getAutoReminderHoursList().slice().sort((a, b) => a - b);
+  const milestones = customHoursAsc.map((h, i) => {
+    const prevH = i === 0 ? 0 : customHoursAsc[i - 1];
+    const hText = h < 1 ? `${Math.round(h * 60)} phút` : `${h} giờ`;
+    return {
+      key: `${h}h`,
+      hours: h,
+      maxH: h,
+      minH: prevH,
+      isBroadcast: h >= 24,
+      label: `còn dưới ${hText}`
+    };
+  });
+  const maxWindowH = customHoursAsc[customHoursAsc.length - 1] || 24;
 
   const toSend = [];
   state.criteria.forEach(c => {
@@ -43039,7 +43115,7 @@ window.checkAndRunAutoDeadlineAlerts = async function () {
     const dl = new Date(`${c.deadline}T${String(c.deadline_time || '17:00').padStart(5, '0')}:00+07:00`);
     if (isNaN(dl.getTime())) return;
     const remHours = (dl.getTime() - nowMs) / 3600000;
-    if (remHours <= 0 || remHours > 24) return;
+    if (remHours <= 0 || remHours > maxWindowH) return;
     const ms = milestones.find(m => remHours <= m.maxH && remHours > m.minH);
     if (!ms) return;
     const alertKey = `${c.id}_${ms.key}`;
@@ -43063,13 +43139,13 @@ window.checkAndRunAutoDeadlineAlerts = async function () {
         db.auto_deadline_alerts_sent[item.alertKey] = nowISO();
         const c = item.crit;
         const dlText = `${c.deadline_time || '17:00'} ngày ${c.deadline}`;
-        if (item.milestone.key === '24h') {
+        if (item.milestone.isBroadcast) {
           db.notifications.unshift({
             id: 'rem_auto_' + item.alertKey + '_' + Date.now(),
             type: 'deadline_reminder',
             target_role: 'unit',
-            title: `⏰ Sắp hết hạn (24h): ${c.col_label || ''} — ${c.title || ''}`,
-            content: `Tiêu chí ${c.col_label || ''} còn dưới 24 giờ là đến hạn (${dlText}). Các cơ sở Đoàn chưa nộp vui lòng hoàn thành đúng hạn!`,
+            title: `⏰ Sắp hết hạn (${item.milestone.key}): ${c.col_label || ''} — ${c.title || ''}`,
+            content: `Tiêu chí ${c.col_label || ''} ${item.milestone.label} là đến hạn (${dlText}). Các cơ sở Đoàn chưa nộp vui lòng hoàn thành đúng hạn!`,
             submitted_at: nowISO(),
             read: true,
             read_by_units: [],
