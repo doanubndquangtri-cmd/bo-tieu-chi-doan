@@ -42781,7 +42781,8 @@ function renderExecutiveMiniDashboard(rankings) {
   const in24h = new Date(now.getTime() + 24 * 3600 * 1000);
   const upcomingCrits = (state.criteria || []).filter(c => {
     if (!c || !c.deadline) return false;
-    const dl = new Date(`${c.deadline}T${String(c.deadline_time || '17:00').padStart(5, '0')}:00+07:00`);
+    const dlTime = getCriterionDeadlineTime(c);
+    const dl = new Date(`${c.deadline}T${String(dlTime).padStart(5, '0')}:00+07:00`);
     return !isNaN(dl.getTime()) && dl >= now && dl <= in24h;
   });
   const isAdminActor = Boolean(state.user && (state.user.role === 'admin' || state.isAdminPreview));
@@ -42795,10 +42796,11 @@ function renderExecutiveMiniDashboard(rankings) {
           <span style="color:#0f172a; font-weight:700; margin-left:4px;">
             ${upcomingCrits.length > 0
               ? upcomingCrits.map(c => {
-                  const dl = new Date(`${c.deadline}T${String(c.deadline_time || '17:00').padStart(5, '0')}:00+07:00`);
+                  const dlTime = getCriterionDeadlineTime(c);
+                  const dl = new Date(`${c.deadline}T${String(dlTime).padStart(5, '0')}:00+07:00`);
                   const remMin = Math.max(1, Math.round((dl.getTime() - now.getTime()) / 60000));
                   const remText = remMin >= 60 ? `còn ~${Math.floor(remMin / 60)}h${remMin % 60 > 0 ? (remMin % 60) + 'p' : ''}` : `còn ${remMin} phút`;
-                  return `${escapeHtml(c.col_label || '')} (${escapeHtml(c.deadline_time || '17:00')} • ${remText})`;
+                  return `${escapeHtml(c.col_label || '')} (${escapeHtml(dlTime)} • ${remText})`;
                 }).join(', ')
               : 'Không có tiêu chí nào hết hạn trong 24h'}
           </span>
@@ -42914,11 +42916,12 @@ window.sendUpcomingCriteriaRemindersNow = function () {
   const upcomingCrits = (state.criteria || [])
     .filter(c => {
       if (!c || !c.deadline || Number(c.is_report) === 2) return false;
-      const dl = new Date(`${c.deadline}T${String(c.deadline_time || '17:00').padStart(5, '0')}:00+07:00`);
+      const dl = new Date(`${c.deadline}T${String(getCriterionDeadlineTime(c)).padStart(5, '0')}:00+07:00`);
       return !isNaN(dl.getTime()) && dl >= now;
     })
     .map(c => {
-      const dl = new Date(`${c.deadline}T${String(c.deadline_time || '17:00').padStart(5, '0')}:00+07:00`);
+      const dlTime = getCriterionDeadlineTime(c);
+      const dl = new Date(`${c.deadline}T${String(dlTime).padStart(5, '0')}:00+07:00`);
       const diffMs = dl.getTime() - now.getTime();
       const isUrgent = dl.getTime() <= in24h;
       const rep = Number(c.is_report);
@@ -42968,7 +42971,7 @@ window.sendUpcomingCriteriaRemindersNow = function () {
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:3px;">
                       <span style="font-weight:800; color:#0f172a; font-size:12.5px;">${escapeHtml(item.c.col_label || ('Cột ' + item.c.id))}</span>
                       <span style="font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:8px; background:#e0f2fe; color:#0369a1;">${item.kindLabel}</span>
-                      <span style="font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:8px; background:${item.isUrgent ? '#fee2e2' : '#dcfce7'}; color:${item.isUrgent ? '#b91c1c' : '#15803d'};">${item.isUrgent ? '⚡ ' : ''}${item.remText} (${escapeHtml(item.c.deadline_time || '17:00')} ${escapeHtml(item.c.deadline)})</span>
+                      <span style="font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:8px; background:${item.isUrgent ? '#fee2e2' : '#dcfce7'}; color:${item.isUrgent ? '#b91c1c' : '#15803d'};">${item.isUrgent ? '⚡ ' : ''}${item.remText} (${escapeHtml(getCriterionDeadlineTime(item.c))} ${escapeHtml(item.c.deadline)})</span>
                     </div>
                     <div style="font-size:12px; color:#334155; line-height:1.35; word-break:break-word;">${escapeHtml(item.c.title || '')}</div>
                     <div style="font-size:11px; font-weight:700; color:${item.missingCount > 0 ? '#b45309' : '#15803d'}; margin-top:3px;">
@@ -43023,7 +43026,7 @@ window.sendReminderForSelectedCriteria = async function (critIds) {
   const targetCrits = (state.criteria || []).filter(c => c && idSet.has(Number(c.id)));
   if (targetCrits.length === 0) return;
 
-  const labels = targetCrits.map(c => `${c.col_label || ''} (${c.deadline_time || '17:00'} ${c.deadline})`).join(', ');
+  const labels = targetCrits.map(c => `${c.col_label || ''} (${getCriterionDeadlineTime(c)} ${c.deadline})`).join(', ');
   if (!confirm(`Gửi thông báo nhắc hạn riêng (kèm Web Push) cho các đơn vị chưa hoàn thành:\n${labels}?`)) {
     return;
   }
@@ -43112,7 +43115,7 @@ window.checkAndRunAutoDeadlineAlerts = async function () {
   state.criteria.forEach(c => {
     if (!c || !c.deadline) return;
     if (Number(c.is_report) === 2) return; // Bỏ qua tiêu chí Admin tự chấm điểm
-    const dl = new Date(`${c.deadline}T${String(c.deadline_time || '17:00').padStart(5, '0')}:00+07:00`);
+    const dl = new Date(`${c.deadline}T${String(getCriterionDeadlineTime(c)).padStart(5, '0')}:00+07:00`);
     if (isNaN(dl.getTime())) return;
     const remHours = (dl.getTime() - nowMs) / 3600000;
     if (remHours <= 0 || remHours > maxWindowH) return;
@@ -43138,7 +43141,7 @@ window.checkAndRunAutoDeadlineAlerts = async function () {
         if (db.auto_deadline_alerts_sent[item.alertKey]) return;
         db.auto_deadline_alerts_sent[item.alertKey] = nowISO();
         const c = item.crit;
-        const dlText = `${c.deadline_time || '17:00'} ngày ${c.deadline}`;
+        const dlText = `${getCriterionDeadlineTime(c)} ngày ${c.deadline}`;
         if (item.milestone.isBroadcast) {
           db.notifications.unshift({
             id: 'rem_auto_' + item.alertKey + '_' + Date.now(),
