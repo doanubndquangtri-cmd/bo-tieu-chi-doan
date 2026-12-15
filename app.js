@@ -2833,6 +2833,14 @@ window.broadcastMyOffline = function() {
 };
 
 function ingestCloudDB(db) {
+  if (!db || typeof db !== 'object') return;
+  const incomingVer = Number(db.version) || 0;
+  if (state.cloudVersion && incomingVer > 0 && incomingVer < state.cloudVersion) {
+    return; // Bỏ qua bản CDN cũ hơn dữ liệu mới nhất đang có trong RAM
+  }
+  if (incomingVer > (state.cloudVersion || 0)) {
+    state.cloudVersion = incomingVer;
+  }
 
   const realToday = todayISO();
 
@@ -2931,20 +2939,21 @@ function ingestCloudDB(db) {
 
   const cloudMsgs = (Array.isArray(db.chat_messages) ? db.chat_messages : []).filter(m => !isMsgGloballyCleared(m));
   
-  // CHỈ giữ tin nhắn cục bộ nếu là tin vừa gửi trong vòng 15 giây đang chờ đồng bộ lên máy chủ.
-  // TUYỆT ĐỐI KHÔNG để bộ nhớ cục bộ hồi sinh tin nhắn đã bị xóa trên máy chủ!
+  // Giữ lại tin nhắn vừa gửi trong 10 phút gần nhất (chống CDN cache trễ 1–5 phút làm biến mất tin vừa gửi),
+  // nhưng vẫn lọc qua isMsgGloballyCleared để không bao giờ hồi sinh tin đã xóa!
   let localMsgs = [];
   try {
     const rawLocal = localStorage.getItem('doan2026_local_chat_messages');
     if (rawLocal) localMsgs = JSON.parse(rawLocal) || [];
   } catch (e) {}
   if (!Array.isArray(localMsgs)) localMsgs = [];
+  const ramMsgs = Array.isArray(state.chatMessages) ? state.chatMessages : [];
 
   const nowMs = Date.now();
-  const pendingLocal = localMsgs.filter(m => {
+  const pendingLocal = [...localMsgs, ...ramMsgs].filter(m => {
     if (!m || !m.id || isMsgGloballyCleared(m)) return false;
     const mTime = getMsgTimestamp(m);
-    return m.is_pending || (mTime > 0 && (nowMs - mTime < 15000));
+    return m.is_pending || (mTime > 0 && (nowMs - mTime < 600000));
   });
 
   const msgMap = new Map();
