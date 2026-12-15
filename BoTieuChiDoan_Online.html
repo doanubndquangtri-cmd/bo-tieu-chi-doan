@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <!-- Tối ưu tốc độ mở trang cực hạn (0ms): Preload tài nguyên trọng yếu -->
-  <link rel="preload" href="./app.js?v=20261119_chat_1797298302547" as="script" />
-  <link rel="preload" href="./styles.css?v=20261119_chat_1797298302547" as="style" />
+  <link rel="preload" href="./app.js?v=20261119_chat_1797320114430" as="script" />
+  <link rel="preload" href="./styles.css?v=20261119_chat_1797320114430" as="style" />
   <title>Bộ tiêu chí các tổ chức cơ sở Đoàn trực thuộc Đoàn UBND tỉnh - Hệ thống Quản lý & Tổng hợp Bộ Tiêu chí</title>
   
   <!-- PWA & Mobile Web App Meta Tags -->
@@ -49143,29 +49143,135 @@ function _isUnitCompletedCriterionForAlert(db, unit, crit) {
   return false;
 }
 
-window.sendUpcomingCriteriaRemindersNow = async function () {
+window.sendUpcomingCriteriaRemindersNow = function () {
+  const modalRoot = document.getElementById('modal-root');
+  if (!modalRoot) return;
   const now = new Date();
-  const in24h = new Date(now.getTime() + 24 * 3600 * 1000);
-  let targetCrits = (state.criteria || []).filter(c => {
-    if (!c || !c.deadline || Number(c.is_report) === 2) return false;
-    const dl = new Date(`${c.deadline}T${String(c.deadline_time || '17:00').padStart(5, '0')}:00+07:00`);
-    return !isNaN(dl.getTime()) && dl >= now && dl <= in24h;
-  });
-  if (targetCrits.length === 0) {
-    targetCrits = (state.criteria || []).filter(c => {
+  const in24h = now.getTime() + 24 * 3600 * 1000;
+  const dbRef = state.cloudDB || {
+    units: state.units || [],
+    scores: Object.values(state.scoresMap || {}),
+    lan_toa_boards: state.lanToaBoards || {}
+  };
+  const allUnits = (dbRef.units || state.units || []).filter(u => u && u.role === 'unit');
+
+  const upcomingCrits = (state.criteria || [])
+    .filter(c => {
       if (!c || !c.deadline || Number(c.is_report) === 2) return false;
       const dl = new Date(`${c.deadline}T${String(c.deadline_time || '17:00').padStart(5, '0')}:00+07:00`);
       return !isNaN(dl.getTime()) && dl >= now;
-    }).slice(0, 5);
-  }
-  if (targetCrits.length === 0) {
+    })
+    .map(c => {
+      const dl = new Date(`${c.deadline}T${String(c.deadline_time || '17:00').padStart(5, '0')}:00+07:00`);
+      const diffMs = dl.getTime() - now.getTime();
+      const isUrgent = dl.getTime() <= in24h;
+      const rep = Number(c.is_report);
+      const kind = rep === 1 ? 'report' : (rep === 3 ? 'attendance' : 'activity');
+      const kindLabel = rep === 1 ? '📄 Báo cáo' : (rep === 3 ? '🙋 Điểm danh' : '🎯 Hoạt động');
+      const missingCount = allUnits.filter(u => !_isUnitCompletedCriterionForAlert(dbRef, u, c)).length;
+      const remHours = Math.max(1, Math.round(diffMs / 3600000));
+      const remText = diffMs < 24 * 3600 * 1000
+        ? `Còn ~${remHours} giờ`
+        : `Còn ${Math.ceil(diffMs / (24 * 3600 * 1000))} ngày`;
+      return { c, dl, diffMs, isUrgent, kind, kindLabel, missingCount, remText };
+    })
+    .sort((a, b) => a.dl.getTime() - b.dl.getTime());
+
+  if (upcomingCrits.length === 0) {
     if (typeof showToast === 'function') showToast('Hiện không có tiêu chí nào còn hạn để nhắc!', 'info');
     return;
   }
+
+  modalRoot.innerHTML = `
+    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()" style="z-index:100000010;">
+      <div class="modal-box" style="max-width:660px; width:95%; padding:0; overflow:hidden; border-radius:12px;">
+        <div class="modal-header" style="background:linear-gradient(135deg,#d97706,#b45309); color:#fff; padding:12px 16px; display:flex; justify-content:space-between; align-items:center;">
+          <div style="font-weight:800; font-size:14.5px;">🔔 Chọn Tiêu Chí Để Nhắc Hạn Từng Đơn Vị</div>
+          <button type="button" onclick="closeModal()" style="background:none; border:none; color:#fff; font-size:18px; cursor:pointer;">✕</button>
+        </div>
+        <div style="padding:12px 16px; max-height:74vh; overflow-y:auto;">
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+            ${[
+              { id: 'all', label: `Tất cả còn hạn (${upcomingCrits.length})` },
+              { id: 'urgent', label: `⚡ Dưới 24h (${upcomingCrits.filter(x => x.isUrgent).length})` },
+              { id: 'report', label: `📄 Báo cáo (${upcomingCrits.filter(x => x.kind === 'report').length})` },
+              { id: 'activity', label: `🎯 Hoạt động (${upcomingCrits.filter(x => x.kind === 'activity').length})` },
+              { id: 'attendance', label: `🙋 Điểm danh (${upcomingCrits.filter(x => x.kind === 'attendance').length})` }
+            ].map((tab, idx) => `
+              <button type="button" class="rem-filter-pill" data-filter="${tab.id}" onclick="filterCriteriaReminderList('${tab.id}', this)" style="padding:4px 10px; border-radius:16px; font-size:11.5px; font-weight:700; cursor:pointer; border:1px solid ${idx === 0 ? '#d97706' : '#cbd5e1'}; background:${idx === 0 ? '#fef3c7' : '#fff'}; color:${idx === 0 ? '#92400e' : '#334155'};">${tab.label}</button>
+            `).join('')}
+          </div>
+          <input type="text" id="rem-crit-search" oninput="filterCriteriaReminderList(null, null)" placeholder="🔍 Tìm theo số cột hoặc nội dung tiêu chí..." style="width:100%; box-sizing:border-box; padding:7px 10px; border:1px solid #cbd5e1; border-radius:7px; font-size:12.5px; margin-bottom:10px;" />
+
+          <div id="rem-crit-list" style="display:flex; flex-direction:column; gap:7px;">
+            ${upcomingCrits.map(item => `
+              <div class="rem-crit-row" data-kind="${item.kind}" data-urgent="${item.isUrgent ? '1' : '0'}" data-search="${escapeHtml(((item.c.col_label || '') + ' ' + (item.c.title || '')).toLowerCase())}" style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 11px; border:1px solid ${item.isUrgent ? '#fca5a5' : '#e2e8f0'}; border-left:4px solid ${item.isUrgent ? '#ef4444' : '#0284c7'}; border-radius:8px; background:${item.isUrgent ? '#fff5f5' : '#f8fafc'};">
+                <label style="display:flex; align-items:flex-start; gap:8px; flex:1; min-width:0; cursor:pointer;">
+                  <input type="checkbox" class="rem-crit-cb" value="${item.c.id}" style="margin-top:3px;" />
+                  <div style="min-width:0; flex:1;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:3px;">
+                      <span style="font-weight:800; color:#0f172a; font-size:12.5px;">${escapeHtml(item.c.col_label || ('Cột ' + item.c.id))}</span>
+                      <span style="font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:8px; background:#e0f2fe; color:#0369a1;">${item.kindLabel}</span>
+                      <span style="font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:8px; background:${item.isUrgent ? '#fee2e2' : '#dcfce7'}; color:${item.isUrgent ? '#b91c1c' : '#15803d'};">${item.isUrgent ? '⚡ ' : ''}${item.remText} (${escapeHtml(item.c.deadline_time || '17:00')} ${escapeHtml(item.c.deadline)})</span>
+                    </div>
+                    <div style="font-size:12px; color:#334155; line-height:1.35; word-break:break-word;">${escapeHtml(item.c.title || '')}</div>
+                    <div style="font-size:11px; font-weight:700; color:${item.missingCount > 0 ? '#b45309' : '#15803d'}; margin-top:3px;">
+                      ${item.missingCount > 0 ? `⏳ Còn ${item.missingCount}/${allUnits.length} đơn vị chưa hoàn thành` : '✅ Cả 40 đơn vị đã hoàn thành'}
+                    </div>
+                  </div>
+                </label>
+                <button type="button" onclick="sendReminderForSelectedCriteria([${item.c.id}])" ${item.missingCount === 0 ? 'disabled' : ''} style="background:${item.missingCount > 0 ? 'linear-gradient(135deg,#f59e0b,#d97706)' : '#cbd5e1'}; color:#fff; border:none; border-radius:7px; padding:6px 10px; font-size:11.5px; font-weight:800; cursor:${item.missingCount > 0 ? 'pointer' : 'not-allowed'}; white-space:nowrap; flex-shrink:0;">
+                  🔔 Nhắc ngay
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div style="padding:10px 16px; background:#f8fafc; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span style="font-size:11.5px; color:#64748b;">Bấm <b>🔔 Nhắc ngay</b> ở từng dòng, hoặc tích chọn nhiều mục rồi bấm nút bên phải</span>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-sm btn-outline" onclick="closeModal()">Đóng</button>
+            <button type="button" class="btn btn-sm btn-primary" onclick="var ids=Array.from(document.querySelectorAll('.rem-crit-cb:checked')).map(x=>Number(x.value)); if(!ids.length){alert('Vui lòng tích chọn ít nhất 1 tiêu chí hoặc bấm 🔔 Nhắc ngay ở dòng bạn muốn!'); return;} sendReminderForSelectedCriteria(ids);" style="background:#d97706; border-color:#d97706; font-weight:700;">🔔 Gửi nhắc các mục đã chọn</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  window._remCritActiveFilter = 'all';
+};
+
+window.filterCriteriaReminderList = function (filterKey, btnEl) {
+  if (filterKey) {
+    window._remCritActiveFilter = filterKey;
+    document.querySelectorAll('.rem-filter-pill').forEach(p => {
+      const isAct = p.dataset.filter === filterKey;
+      p.style.borderColor = isAct ? '#d97706' : '#cbd5e1';
+      p.style.background = isAct ? '#fef3c7' : '#fff';
+      p.style.color = isAct ? '#92400e' : '#334155';
+    });
+  }
+  const activeF = window._remCritActiveFilter || 'all';
+  const q = ((document.getElementById('rem-crit-search') || {}).value || '').toLowerCase().trim();
+  document.querySelectorAll('.rem-crit-row').forEach(row => {
+    const okF =
+      activeF === 'all' ||
+      (activeF === 'urgent' && row.dataset.urgent === '1') ||
+      (row.dataset.kind === activeF);
+    const okQ = !q || (row.dataset.search || '').includes(q);
+    row.style.display = (okF && okQ) ? 'flex' : 'none';
+  });
+};
+
+window.sendReminderForSelectedCriteria = async function (critIds) {
+  const idSet = new Set((critIds || []).map(Number));
+  const targetCrits = (state.criteria || []).filter(c => c && idSet.has(Number(c.id)));
+  if (targetCrits.length === 0) return;
+
   const labels = targetCrits.map(c => `${c.col_label || ''} (${c.deadline_time || '17:00'} ${c.deadline})`).join(', ');
-  if (!confirm(`Gửi thông báo nhắc hạn ngay (kèm Web Push về điện thoại/máy tính) cho các cơ sở Đoàn chưa hoàn thành:\n${labels}?`)) {
+  if (!confirm(`Gửi thông báo nhắc hạn riêng (kèm Web Push) cho các đơn vị chưa hoàn thành:\n${labels}?`)) {
     return;
   }
+  closeModal();
   let sentUnitIds = [];
   await mutateCloudDB(db => {
     if (!Array.isArray(db.notifications)) db.notifications = [];
@@ -49197,11 +49303,11 @@ window.sendUpcomingCriteriaRemindersNow = async function () {
     });
     if (db.notifications.length > 200) db.notifications.length = 200;
     sentUnitIds = missingEntries.map(e => ({ id: e.unit.id, crits: e.crits.join(', ') }));
-    recordAdminAuditLog(db, 'Nhắc hạn từng đơn vị', `Gửi nhắc hạn riêng tới ${sentUnitIds.length} đơn vị chưa hoàn thành (${targetCrits.length} tiêu chí).`);
+    recordAdminAuditLog(db, 'Nhắc hạn từng đơn vị', `Gửi nhắc hạn riêng tới ${sentUnitIds.length} đơn vị chưa hoàn thành (${labels}).`);
   }, `Manual targeted deadline reminder`);
 
   if (sentUnitIds.length === 0) {
-    if (typeof showToast === 'function') showToast('🎉 Cả 40 đơn vị đều đã hoàn thành các tiêu chí sắp hết hạn!', 'success');
+    if (typeof showToast === 'function') showToast('🎉 Cả 40 đơn vị đều đã hoàn thành mục bạn vừa chọn!', 'success');
     return;
   }
 
@@ -50173,7 +50279,7 @@ window.importLanToaScoresFromExcelFile = async function (critId, file) {
 </script>
   <script>
     // 0. Tự động kiểm tra bản cập nhật và dọn sạch cache cũ trên điện thoại / App PWA
-    const CURRENT_BUILD_TS = 1797298302547;
+    const CURRENT_BUILD_TS = 1797320114430;
     (async function autoUpdatePWA() {
       try {
         const lastTs = Number(localStorage.getItem('doan2026_pwa_ts')) || 0;
