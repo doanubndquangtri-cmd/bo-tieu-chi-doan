@@ -34781,7 +34781,10 @@ function renderDonationMarqueeTicker() {
   const items = confirmedDonations.map(d => {
     const timeStr = d.created_at || (typeof formatDateTimeVN === 'function' ? formatDateTimeVN(d.timestamp) : '');
     const amtStr = (typeof formatMoneyVN === 'function') ? formatMoneyVN(d.amount) : String(d.amount);
-    return `⭐ <span style="color:#fde047; font-weight:800;">[${escapeHtml(timeStr)}]</span> <span style="color:#ffffff; font-weight:900;">${escapeHtml(d.unit_name)}</span> <span style="color:#86efac; font-weight:800;">đã ủng hộ ${amtStr} VNĐ</span> <span style="background:rgba(254,240,138,0.25); color:#fef08a; padding:1px 6px; border-radius:3px; font-size:11px; font-weight:700;">[${escapeHtml(d.keyword || 'UNGHO')}]</span>`;
+    const giftText = d.in_kind_item
+      ? `đã tặng ${escapeHtml(d.in_kind_item)} (trị giá ${amtStr} VNĐ)`
+      : `đã ủng hộ ${amtStr} VNĐ`;
+    return `⭐ <span style="color:#fde047; font-weight:800;">[${escapeHtml(timeStr)}]</span> <span style="color:#ffffff; font-weight:900;">${escapeHtml(d.unit_name)}</span> <span style="color:#86efac; font-weight:800;">${giftText}</span> <span style="background:rgba(254,240,138,0.25); color:#fef08a; padding:1px 6px; border-radius:3px; font-size:11px; font-weight:700;">[${escapeHtml(d.keyword || 'UNGHO')}]</span>`;
   });
 
   const contentStr = items.join('&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;✦&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;');
@@ -35527,7 +35530,7 @@ window.openAdminManualDonationModal = function() {
 
           <div class="form-group" style="margin-bottom:12px;">
             <label style="font-weight:700; font-size:12.5px; color:#1e293b; display:block; margin-bottom:4px;">
-              Số tiền ủng hộ (VNĐ) (*):
+              Số tiền ủng hộ / Giá trị quy đổi hiện vật (VNĐ) (*):
             </label>
             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
               ${presetAmounts.map(amt => `
@@ -35537,6 +35540,13 @@ window.openAdminManualDonationModal = function() {
               `).join('')}
             </div>
             <input type="number" id="manual-amount-input" value="500000" min="10000" step="10000" style="width:100%; padding:8px 10px; font-weight:900; font-size:15px; color:#b45309; border:1.5px solid #cbd5e1; border-radius:6px;" />
+          </div>
+
+          <div class="form-group" style="margin-bottom:12px;">
+            <label style="font-weight:700; font-size:12.5px; color:#1e293b; display:block; margin-bottom:4px;">
+              🎁 Hiện vật ủng hộ (tùy chọn — tương đương số tiền ở trên):
+            </label>
+            <input type="text" id="manual-in-kind-input" placeholder="Bỏ trống nếu ủng hộ tiền mặt. VD: 50 thùng mì, 100 quyển vở..." oninput="const n=document.getElementById('manual-note-input'); const a=document.getElementById('manual-amount-input'); if(n && (n.value.trim()==='' || n.value.startsWith('Ủng hộ tiền mặt') || n.value.startsWith('Tặng '))){ const v=this.value.trim(); const amtTxt=a?(typeof formatMoneyVN==='function'?formatMoneyVN(a.value):a.value):''; n.value=v?('Tặng '+v+' (trị giá '+amtTxt+'đ)'):'Ủng hộ tiền mặt trực tiếp tại văn phòng Đoàn'; }" style="width:100%; padding:8px 10px; font-size:13px; border:1.5px solid #cbd5e1; border-radius:6px;" />
           </div>
 
           <div class="form-group" style="margin-bottom:16px;">
@@ -35563,6 +35573,7 @@ window.handleSaveAdminManualDonation = function() {
   const customNameInput = document.getElementById('manual-custom-name');
   const progSelect = document.getElementById('manual-prog-select');
   const amountInput = document.getElementById('manual-amount-input');
+  const inKindInput = document.getElementById('manual-in-kind-input');
   const noteInput = document.getElementById('manual-note-input');
 
   if (!amountInput) return;
@@ -35580,7 +35591,12 @@ window.handleSaveAdminManualDonation = function() {
 
   const amt = Math.max(10000, Number(amountInput.value) || 500000);
   const kw = (progSelect ? progSelect.value : 'UNGHO') || 'UNGHO';
-  const msg = (noteInput ? noteInput.value.trim() : '') || 'Ủng hộ trực tiếp tại văn phòng Đoàn';
+  const inKindItem = inKindInput ? inKindInput.value.trim() : '';
+  const defaultNote = 'Ủng hộ tiền mặt trực tiếp tại văn phòng Đoàn';
+  let msg = (noteInput ? noteInput.value.trim() : '') || 'Ủng hộ trực tiếp tại văn phòng Đoàn';
+  if (inKindItem && (msg === defaultNote || msg === 'Ủng hộ trực tiếp tại văn phòng Đoàn')) {
+    msg = `Tặng ${inKindItem} (trị giá ${formatMoneyVN(amt)}đ)`;
+  }
   const formattedTime = (typeof formatDateTimeVN === 'function') ? formatDateTimeVN(new Date()) : new Date().toLocaleString('vi-VN');
 
   const newDonation = {
@@ -35590,7 +35606,8 @@ window.handleSaveAdminManualDonation = function() {
     keyword: kw,
     add_info: kw + ' ' + (unitId ? ('DV' + unitId) : 'TRUCTIEP'),
     amount: amt,
-    transaction_id: 'TIENMAT',
+    in_kind_item: inKindItem,
+    transaction_id: inKindItem ? 'HIENVAT' : 'TIENMAT',
     message: msg,
     created_at: formattedTime,
     timestamp: Date.now(),
