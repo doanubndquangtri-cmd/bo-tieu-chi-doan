@@ -354,6 +354,7 @@
          - **48. Nâng cấp nút `🔔 Nhắc hạn từng đơn vị`: tách riêng từng tiêu chí & phân loại để Admin chọn đúng mục cần nhắc (15/12/2026)**:
            - Thay hộp thoại `confirm()` gộp cả dãy tiêu chí bằng modal chọn tương tác (`sendUpcomingCriteriaRemindersNow` + `sendReminderForSelectedCriteria`) có phân loại (`Tất cả`, `⚡ Dưới 24h`, `📄 Báo cáo`, `🎯 Hoạt động`, `🙋 Điểm danh`), ô tìm kiếm, số đơn vị chưa hoàn thành trên từng dòng và nút **`🔔 Nhắc ngay`** cho từng tiêu chí riêng lẻ.
            - Bổ sung nút cài đặt mốc giờ tự động nhắc (**`🤖 Tự nhắc: 24h / 12h / 1h ⚙️`** → `openAutoReminderHoursModal` / `saveAutoReminderHoursConfig`) lưu vào `db.settings.auto_reminder_hours`, cho phép Admin tự nhập các mốc giờ bất kỳ (hỗ trợ cả số lẻ như `0.5`).
-         - **49. Bổ sung mục nhập Hiện vật quy đổi tiền trong modal Thêm lượt ủng hộ trực tiếp & chữ chạy Bảng Vàng (28/12/2026)**:
+         - **49. Bổ sung mục nhập Hiện vật quy đổi tiền, Bảng thống kê toàn bộ đơn vị hỗ trợ & Trạng thái `🎁 Đã nhận hiện vật` (28/12/2026)**:
            - Trong `openAdminManualDonationModal` / `handleSaveAdminManualDonation`: thêm ô `🎁 Hiện vật ủng hộ` (`#manual-in-kind-input`) tương ứng với giá trị tiền quy đổi ở trên, tự điền ghi chú `Tặng <hiện vật> (trị giá ...đ)` và lưu trường `in_kind_item`.
-           - Trong `renderDonationMarqueeTicker()`: hiển thị chữ chạy **`đã tặng <hiện vật> (trị giá <số tiền> VNĐ)`** khi có hiện vật, giữ nguyên toàn bộ giao diện & tính năng cũ.
+           - Trong `renderDonationMarqueeTicker()`: hiển thị chữ chạy **`đã tặng <hiện vật> (trị giá <số tiền> VNĐ)`** khi có hiện vật.
+           - Trong `renderDonationsTab()` (`app.js`): bổ sung mục **`📊 THỐNG KÊ CÁC TỔ CHỨC CƠ SỞ ĐOÀN HỖ TRỢ`** nằm giữa Top 3 và Nhật ký sao kê (hiển thị toàn bộ các đơn vị đã đóng góp), đồng thời cột `Trạng Thái & Đối Soát` hiển thị **`🎁 Đã nhận hiện vật`** cho các lượt ủng hộ hiện vật.

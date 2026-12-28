@@ -36065,6 +36065,39 @@ function renderDonationsTab() {
         </div>
       ` : ''}
 
+      <!-- THỐNG KÊ TẤT CẢ CÁC TỔ CHỨC CƠ SỞ ĐOÀN HỖ TRỢ -->
+      ${rankedUnits.length > 0 ? `
+        <div style="background:#fff; border-radius:10px; border:1px solid #e2e8f0; padding:14px 18px; margin-bottom:18px;">
+          <div style="font-weight:800; font-size:13.5px; color:#1e293b; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+            <span style="display:flex; align-items:center; gap:6px;">
+              <span>📊</span>
+              <span>THỐNG KÊ CÁC TỔ CHỨC CƠ SỞ ĐOÀN HỖ TRỢ (${rankedUnits.length} ĐƠN VỊ)</span>
+            </span>
+            <span style="font-size:11.5px; font-weight:700; color:#64748b;">Tự động tổng hợp tất cả đơn vị đã đóng góp</span>
+          </div>
+          <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:8px; max-height:320px; overflow-y:auto; padding-right:2px;">
+            ${rankedUnits.map((u, i) => `
+              <div style="background:${i < 3 ? '#fffbeb' : '#f8fafc'}; border:1px solid ${i < 3 ? '#fde68a' : '#e2e8f0'}; border-radius:8px; padding:8px 11px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                  <span style="min-width:24px; height:24px; border-radius:50%; background:${i === 0 ? '#fef08a' : (i === 1 ? '#e2e8f0' : (i === 2 ? '#ffedd5' : '#e0f2fe'))}; color:${i === 0 ? '#b45309' : (i === 1 ? '#475569' : (i === 2 ? '#c2410c' : '#0369a1'))}; font-size:11px; font-weight:900; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                    ${i + 1}
+                  </span>
+                  <div style="min-width:0;">
+                    <div style="font-weight:700; font-size:12.5px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(u.name)}">
+                      ${escapeHtml(u.name)}
+                    </div>
+                    <div style="font-size:11px; color:#64748b;">${u.count} lượt hỗ trợ</div>
+                  </div>
+                </div>
+                <div style="font-weight:900; font-size:13px; color:#b45309; flex-shrink:0;">
+                  ${formatMoneyVN(u.amount)}đ
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
       <!-- NHẬT KÝ SAO KÊ CHI TIẾT CÔNG KHAI -->
       <div style="background:#fff; border-radius:10px; border:1px solid #e2e8f0; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.03);">
         <div style="padding:14px 18px; background:#f8fafc; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
@@ -36101,7 +36134,9 @@ function renderDonationsTab() {
                 </tr>
               </thead>
               <tbody>
-                ${donations.slice().reverse().map((d, idx) => `
+                ${donations.slice().reverse().map((d, idx) => {
+                  const isInKind = Boolean((d.in_kind_item && String(d.in_kind_item).trim()) || d.transaction_id === 'HIENVAT' || (d.message && /^Tặng\s+/i.test(String(d.message).trim())));
+                  return `
                   <tr style="border-bottom:1px solid #f1f5f9; transition:background 0.2s; background:${d.status === 'pending' ? '#fffbeb' : ''};" onmouseover="this.style.background='#faf5ff'" onmouseout="this.style.background='${d.status === 'pending' ? '#fffbeb' : ''}'">
                     <td style="padding:10px 12px; text-align:center; font-weight:700; color:#64748b;">
                       ${donations.length - idx}
@@ -36117,6 +36152,7 @@ function renderDonationsTab() {
                         <span style="background:#ede9fe; color:#6d28d9; border:1px solid #ddd6fe; font-size:11px; font-weight:800; padding:2px 7px; border-radius:4px;" title="Chương trình / Mục đích nộp">
                           🏷️ ${escapeHtml(d.keyword || 'UNGHO')}
                         </span>
+                        ${isInKind ? `<span style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; font-size:11px; font-weight:700; padding:2px 7px; border-radius:4px;">🎁 ${escapeHtml(d.in_kind_item || d.message || 'Hiện vật')}</span>` : ''}
                         ${d.add_info ? `<span style="font-size:10.5px; color:#64748b; font-family:monospace; background:#f1f5f9; padding:1px 5px; border-radius:3px;">${escapeHtml(d.add_info)}</span>` : ''}
                       </div>
                     </td>
@@ -36127,9 +36163,9 @@ function renderDonationsTab() {
                     </td>
                     <td style="padding:10px 12px; text-align:center;">
                       ${d.status === 'confirmed' ? `
-                        <span class="badge" style="background:#dcfce7; color:#15803d; border:1px solid #86efac; font-weight:800; padding:4px 8px; font-size:11.5px; display:inline-flex; align-items:center; gap:4px; border-radius:5px;">
-                          <span>✅</span>
-                          <span>Tiền đã vào TK</span>
+                        <span class="badge" style="background:${isInKind ? '#ecfdf5' : '#dcfce7'}; color:${isInKind ? '#047857' : '#15803d'}; border:1px solid ${isInKind ? '#6ee7b7' : '#86efac'}; font-weight:800; padding:4px 8px; font-size:11.5px; display:inline-flex; align-items:center; gap:4px; border-radius:5px;">
+                          <span>${isInKind ? '🎁' : '✅'}</span>
+                          <span>${isInKind ? 'Đã nhận hiện vật' : 'Tiền đã vào TK'}</span>
                         </span>
                       ` : `
                         <span class="badge" style="background:#fef3c7; color:#b45309; border:1.5px solid #fde68a; font-weight:800; padding:4px 8px; font-size:11.5px; display:inline-flex; align-items:center; gap:4px; border-radius:5px;">
@@ -36157,14 +36193,17 @@ function renderDonationsTab() {
                       </td>
                     ` : ''}
                   </tr>
-                `).join('')}
+                `;
+                }).join('')}
               </tbody>
             </table>
           </div>
 
           <!-- 2. GIAO DIỆN THẺ CARD TỐI ƯU CHO MOBILE (MÀN HÌNH <= 768px) -->
           <div class="donation-mobile-cards" style="padding:12px;">
-            ${donations.slice().reverse().map((d, idx) => `
+            ${donations.slice().reverse().map((d, idx) => {
+              const isInKind = Boolean((d.in_kind_item && String(d.in_kind_item).trim()) || d.transaction_id === 'HIENVAT' || (d.message && /^Tặng\s+/i.test(String(d.message).trim())));
+              return `
               <div class="donation-mobile-card ${d.status === 'pending' ? 'is-pending' : ''}">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
                   <div style="display:flex; align-items:center; gap:6px;">
@@ -36177,8 +36216,8 @@ function renderDonationsTab() {
                   </div>
                   <div>
                     ${d.status === 'confirmed' ? `
-                      <span class="badge" style="background:#dcfce7; color:#15803d; border:1px solid #86efac; font-weight:800; padding:3px 7px; font-size:11px; border-radius:4px;">
-                        ✅ Đã vào TK
+                      <span class="badge" style="background:${isInKind ? '#ecfdf5' : '#dcfce7'}; color:${isInKind ? '#047857' : '#15803d'}; border:1px solid ${isInKind ? '#6ee7b7' : '#86efac'}; font-weight:800; padding:3px 7px; font-size:11px; border-radius:4px;">
+                        ${isInKind ? '🎁 Đã nhận hiện vật' : '✅ Đã vào TK'}
                       </span>
                     ` : `
                       <span class="badge" style="background:#fef3c7; color:#b45309; border:1px solid #fde68a; font-weight:800; padding:3px 7px; font-size:11px; border-radius:4px;">
@@ -36201,6 +36240,7 @@ function renderDonationsTab() {
                   <span style="background:#ede9fe; color:#6d28d9; border:1px solid #ddd6fe; font-size:10.5px; font-weight:800; padding:2px 6px; border-radius:4px;">
                     🏷️ ${escapeHtml(d.keyword || 'UNGHO')}
                   </span>
+                  ${isInKind ? `<span style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; font-size:10.5px; font-weight:700; padding:2px 6px; border-radius:4px;">🎁 ${escapeHtml(d.in_kind_item || d.message || 'Hiện vật')}</span>` : ''}
                   ${d.add_info ? `<span style="font-size:10.5px; color:#64748b; font-family:monospace; background:#f1f5f9; padding:1px 5px; border-radius:3px;">${escapeHtml(d.add_info)}</span>` : ''}
                 </div>
 
@@ -36216,7 +36256,7 @@ function renderDonationsTab() {
                       </button>
                     ` : `
                       <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
-                        <span style="font-size:11px; color:#16a34a; font-weight:700;">Đã xác nhận tiền vào TK</span>
+                        <span style="font-size:11px; color:${isInKind ? '#047857' : '#16a34a'}; font-weight:700;">${isInKind ? 'Đã xác nhận nhận hiện vật' : 'Đã xác nhận tiền vào TK'}</span>
                         <button type="button" class="btn btn-sm" onclick="deleteDonationRecord('${escapeHtml(d.id)}')" style="background:#fee2e2; color:#dc2626; border:1px solid #fca5a5; font-size:11px; padding:3px 8px; border-radius:4px; cursor:pointer;">
                           🗑️ Xóa
                         </button>
@@ -36225,7 +36265,8 @@ function renderDonationsTab() {
                   </div>
                 ` : ''}
               </div>
-            `).join('')}
+            `;
+            }).join('')}
           </div>
         `}
 
